@@ -1,7 +1,7 @@
 import numpy as np
 from sklearn.ensemble import IsolationForest
 from sklearn.metrics import precision_score, recall_score, f1_score
-
+import pandas as pd
 
 class TunisianTelemetryAnomalyEngine:
     '''
@@ -193,6 +193,116 @@ class TunisianTelemetryAnomalyEngine:
             raise ValueError("values must contain only finite numbers")
 
         return float(np.mean(series[-window:]))
+
+    def fit_and_evaluate_csv(self, csv_path) -> dict:
+        """Evaluate Isolation Forest on the later part of a labelled CSV."""
+        df = pd.read_csv(csv_path)
+
+        required_columns = {
+            "node_code",
+            "timestamp",
+            "metric_type",
+            "value",
+            "is_anomaly",
+        }
+        if not required_columns.issubset(df.columns):
+            raise ValueError("CSV is missing required columns")
+
+        keys = ["node_code", "timestamp"]
+
+        # One row per node and timestamp, with one column per metric.
+        wide = df.pivot(
+            index=keys,
+            columns="metric_type",
+            values="value",
+        ).reset_index()
+
+        labels = df.groupby(keys, as_index=False).agg(
+            is_anomaly=("is_anomaly", "first"),
+        )
+
+        data = wide.merge(labels, on=keys)
+        data["timestamp"] = pd.to_datetime(data["timestamp"], utc=True)
+        data = data.sort_values(["timestamp", "node_code"])
+
+        features = ["MOISTURE", "TEMP", "FLOW"]
+
+        if data[features].isna().any().any():
+            raise ValueError("CSV contains missing metric values")
+
+        if data["is_anomaly"].nunique() != 2:
+            raise ValueError("CSV must contain normal and anomalous observations")
+
+        # Split chronologically: first 70% for training, last 30% for testing.
+        timestamps = sorted(data["timestamp"].unique())
+        split_index = int(len(timestamps) * 0.7)
+
+        if split_index == 0 or split_index >= len(timestamps):
+            raise ValueError("CSV contains too few timestamps")
+
+        split_timestamp = timestamps[split_index]
+
+        train = data[data["timestamp"] < split_timestamp]
+        test = data[data["timestamp"] >= split_timestamp]
+
+        X_train = train[features].to_numpy(dtype=float)
+        X_test = test[features].to_numpy(dtype=float)
+        y_test = test["is_anomaly"].to_numpy(dtype=int)
+
+        if not np.isfinite(X_train).all() or not np.isfinite(X_test).all():
+            raise ValueError("CSV contains non-finite metric values")
+
+        self.model.fit(X_train)
+
+        # 1. Isolation Forest : entraîné sur les données d'entraînement
+        isolation_forest_predictions = self.model.predict(X_test) == -1
+
+        # 2. Rolling Z-Score : calculé séparément pour chaque nœud
+        # afin de ne pas mélanger les séries de télémétrie.
+        rolling_predictions = pd.Series(False, index=data.index)
+
+        for _, group in data.groupby("node_code", sort=False):
+            node_predictions = np.zeros(len(group), dtype=bool)
+
+            for feature in features:
+                flags = self.rolling_z_score_flags(
+                    group[feature].to_numpy(dtype=float),
+                    window=self.rolling_window,
+                    threshold=self.z_score_threshold,
+                    min_periods=min(8, self.rolling_window),
+                )
+                node_predictions |= flags
+
+            rolling_predictions.loc[group.index] = node_predictions
+
+        rolling_test_predictions = rolling_predictions.loc[test.index].to_numpy()
+
+        # 3. Combinaison : anomalie si l'un des deux détecteurs la signale
+        combined_predictions = (
+            isolation_forest_predictions | rolling_test_predictions
+        )
+
+        # Évaluer les trois méthodes sur les mêmes données de test
+        isolation_forest_metrics = self._metrics(
+            y_test, isolation_forest_predictions
+        )
+        rolling_metrics = self._metrics(
+            y_test, rolling_test_predictions
+        )
+        combined_metrics = self._metrics(
+            y_test, combined_predictions
+        )
+
+        return {
+            "samples": int(len(data)),
+            "true_anomalies": int(data["is_anomaly"].sum()),
+            "training_samples": int(len(train)),
+            "evaluation_samples": int(len(test)),
+            **combined_metrics,
+            "isolation_forest": isolation_forest_metrics,
+            "rolling_z_score": rolling_metrics,
+            "combined": combined_metrics,
+        }
 
 
 if __name__ == "__main__":
