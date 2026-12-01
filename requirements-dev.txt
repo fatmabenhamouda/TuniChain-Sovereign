@@ -1,3 +1,6 @@
-# Focused dependencies for Member 3 skill unit and LangGraph integration tests
+# Dependencies for focused ML, Skill, and LangGraph integration tests
 pytest>=8.0
 langgraph>=0.2.35
+scikit-learn>=1.5.2
+numpy>=1.26.4
+pandas>=2.2.3

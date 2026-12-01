@@ -45,6 +45,46 @@ class RollingZScoreTests(unittest.TestCase):
         self.assertTrue(flags[-1])
 
 
+class ReadingInferenceTests(unittest.TestCase):
+    def test_analyze_reading_combines_isolation_forest_and_node_history(self):
+        engine = TunisianTelemetryAnomalyEngine()
+        history = [
+            {"moisture_pct": 58.0, "temp_c": 27.0, "flow_l_min": 120.0}
+            for _ in range(8)
+        ]
+
+        result = engine.analyze_reading(
+            20.0, 27.0, 120.0, history=history
+        )
+
+        self.assertEqual(result["engine"], "TunisianTelemetryAnomalyEngine")
+        self.assertTrue(result["isolation_forest"])
+        self.assertTrue(result["rolling_z_score"])
+        self.assertTrue(result["is_anomaly"])
+        self.assertEqual(result["severity"], "CRITICAL")
+
+    def test_analyze_reading_rejects_non_finite_values(self):
+        with self.assertRaises(ValueError):
+            TunisianTelemetryAnomalyEngine().analyze_reading(
+                float("nan"), 27.0, 120.0
+            )
+
+    def test_analyze_reading_forecasts_features_after_full_window(self):
+        history = [
+            {"moisture_pct": 58.0, "temp_c": 27.0, "flow_l_min": 120.0}
+            for _ in range(23)
+        ]
+
+        result = TunisianTelemetryAnomalyEngine().analyze_reading(
+            58.0, 27.0, 120.0, history=history
+        )
+
+        self.assertEqual(
+            set(result["forecast_next"]),
+            {"moisture_pct", "temp_c", "flow_l_min"},
+        )
+
+
 class SyntheticBenchmarkTests(unittest.TestCase):
     def test_benchmark_reports_detection_metrics(self):
         engine = TunisianTelemetryAnomalyEngine()

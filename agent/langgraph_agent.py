@@ -15,6 +15,7 @@ from agent.skills.tunisovereign_skills import (
     TelemetryAnomalySkill,
     ZKContractSettlementSkill,
 )
+from backend.tunisovereign_core.ml_anomaly import TunisianTelemetryAnomalyEngine
 from contracts.web3_zk_client import anchor_commitment_on_anvil
 from mcp_server.mcp_client import call_mcp_tool
 
@@ -28,6 +29,7 @@ class SovereignAgentState(TypedDict, total=False):
     moisture_pct: float
     temp_c: float
     flow_l_min: float
+    telemetry_history: List[Dict[str, float]]
     parsed_intent: Dict[str, Any]
     anomaly_report: Dict[str, Any]
     mcp_allocation: Dict[str, Any]
@@ -50,11 +52,30 @@ def parse_darja_request(state: SovereignAgentState) -> Dict[str, Any]:
 
 
 def detect_telemetry_anomaly(state: SovereignAgentState) -> Dict[str, Any]:
-    """Node 2: classify the incoming sensor telemetry."""
+    """Node 2: combine the ML engine with the human-readable anomaly skill."""
     skill = TelemetryAnomalySkill()
     report = skill.execute(
         state["moisture_pct"], state["temp_c"], state["flow_l_min"]
     )
+    ml_report = TunisianTelemetryAnomalyEngine().analyze_reading(
+        state["moisture_pct"],
+        state["temp_c"],
+        state["flow_l_min"],
+        state.get("telemetry_history"),
+    )
+    skill_report = dict(report)
+    report.update(ml_report)
+    report["is_anomaly"] = skill_report["is_anomaly"] or ml_report["is_anomaly"]
+    severity_rank = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
+    if severity_rank.get(skill_report["severity"], 0) > severity_rank.get(
+        ml_report["severity"], 0
+    ):
+        report["severity"] = skill_report["severity"]
+    report["anomaly_confidence"] = max(
+        skill_report["anomaly_confidence"], ml_report["anomaly_confidence"]
+    )
+    report["skill_report"] = skill_report
+    report["skill"] = skill.skill_name
     return {
         "anomaly_report": report,
         "skills_trace": state.get("skills_trace", []) + [skill.skill_name],
