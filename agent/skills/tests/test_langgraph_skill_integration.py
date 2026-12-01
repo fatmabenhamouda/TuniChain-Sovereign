@@ -71,12 +71,63 @@ def test_three_skills_run_through_compiled_langgraph_workflow(workflow_module):
 
     assert result["parsed_intent"]["skill"] == "DarjaDialectParserSkill"
     assert result["anomaly_report"]["skill"] == "TelemetryAnomalySkill"
+    assert result["anomaly_report"]["engine"] == "TunisianTelemetryAnomalyEngine"
     assert result["zk_receipt"]["skill"] == "ZKContractSettlementSkill"
     assert result["policy_report"]["is_compliant"] is True
     assert "DarjaDialectParserSkill" in result["skills_trace"]
     assert "TelemetryAnomalySkill" in result["skills_trace"]
     assert "ZKContractSettlementSkill" in result["skills_trace"]
     assert result["zk_receipt"]["network"] == "Foundry-Anvil-Local (Mock)"
+
+
+def test_langgraph_passes_reading_and_history_to_ml_engine(workflow_module, monkeypatch):
+    calls = []
+
+    class FakeAnomalyEngine:
+        def analyze_reading(self, moisture, temperature, flow, history=None):
+            calls.append((moisture, temperature, flow, history))
+            return {
+                "is_anomaly": True,
+                "severity": "CRITICAL",
+                "anomaly_confidence": 0.75,
+                "isolation_forest": True,
+                "rolling_z_score": False,
+                "engine": "TunisianTelemetryAnomalyEngine",
+                "forecast_next": {
+                    "moisture_pct": 58.0,
+                    "temp_c": 27.0,
+                    "flow_l_min": 120.0,
+                },
+            }
+
+    monkeypatch.setattr(
+        workflow_module, "TunisianTelemetryAnomalyEngine", FakeAnomalyEngine
+    )
+    history = [
+        {"moisture_pct": 58.0, "temp_c": 27.0, "flow_l_min": 120.0}
+        for _ in range(23)
+    ]
+    result = workflow_module.run_sovereign_agent_loop(
+        {
+            "thread_id": "ml-integration-test",
+            "node_code": "KAS-SBEITLA-PLOT-04",
+            "darja_input": "Nheb naaref etat mta3 el ma fi Kasserine",
+            "moisture_pct": 28.0,
+            "temp_c": 37.0,
+            "flow_l_min": 182.0,
+            "telemetry_history": history,
+        }
+    )
+
+    assert calls == [(28.0, 37.0, 182.0, history)]
+    assert result["anomaly_report"]["engine"] == "TunisianTelemetryAnomalyEngine"
+    assert result["anomaly_report"]["severity"] == "CRITICAL"
+    assert result["anomaly_report"]["isolation_forest"] is True
+    assert set(result["anomaly_report"]["forecast_next"]) == {
+        "moisture_pct",
+        "temp_c",
+        "flow_l_min",
+    }
 
 
 def test_langgraph_rejects_allocation_after_one_policy_correction(

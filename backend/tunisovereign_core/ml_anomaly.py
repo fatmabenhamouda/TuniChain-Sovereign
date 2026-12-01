@@ -194,6 +194,89 @@ class TunisianTelemetryAnomalyEngine:
 
         return float(np.mean(series[-window:]))
 
+    def analyze_reading(
+        self,
+        moisture_pct: float,
+        temp_c: float,
+        flow_l_min: float,
+        history: list[dict[str, float]] | None = None,
+    ) -> dict:
+        """Classify one reading against a deterministic normal telemetry baseline.
+
+        When prior readings are supplied, Rolling Z-Score is evaluated per
+        feature against that node's history. IsolationForest is fitted once on
+        a synthetic, anomaly-free diurnal baseline and reused for later calls.
+        """
+        reading = np.asarray(
+            [moisture_pct, temp_c, flow_l_min], dtype=float
+        )
+        if not np.isfinite(reading).all():
+            raise ValueError("reading must contain only finite numbers")
+
+        if not getattr(self, "_inference_model_fitted", False):
+            rng = np.random.default_rng(42)
+            hours = np.linspace(0, 72, 500)
+            baseline = np.column_stack(
+                [
+                    58.0 + 6.0 * np.sin(2 * np.pi * hours / 24.0)
+                    + rng.normal(0, 1.8, hours.size),
+                    26.0 - 5.0 * np.cos(2 * np.pi * hours / 24.0)
+                    + rng.normal(0, 1.1, hours.size),
+                    120.0 + 15.0 * np.sin(2 * np.pi * hours / 12.0)
+                    + rng.normal(0, 4.0, hours.size),
+                ]
+            )
+            self.model.fit(baseline)
+            self._inference_model_fitted = True
+
+        isolation_forest_flag = bool(self.model.predict(reading.reshape(1, -1))[0] == -1)
+        rolling_flags = np.zeros(3, dtype=bool)
+        if history:
+            history_values = np.asarray(
+                [
+                    [item["moisture_pct"], item["temp_c"], item["flow_l_min"]]
+                    for item in history
+                ],
+                dtype=float,
+            )
+            if history_values.ndim != 2 or history_values.shape[1] != 3:
+                raise ValueError("history rows must contain the three telemetry features")
+            if not np.isfinite(history_values).all():
+                raise ValueError("history must contain only finite numbers")
+            for column in range(3):
+                rolling_flags[column] = self.rolling_z_score_flags(
+                    np.append(history_values[:, column], reading[column]),
+                    window=self.rolling_window,
+                    threshold=self.z_score_threshold,
+                    min_periods=min(8, self.rolling_window),
+                )[-1]
+
+        rolling_flag = bool(rolling_flags.any())
+        anomaly = isolation_forest_flag or rolling_flag
+        signal_count = int(isolation_forest_flag) + int(rolling_flag)
+        result = {
+            "is_anomaly": anomaly,
+            "severity": "CRITICAL" if signal_count == 2 else "HIGH" if anomaly else "LOW",
+            "anomaly_confidence": round(0.5 + 0.25 * signal_count, 2) if anomaly else 0.05,
+            "isolation_forest": isolation_forest_flag,
+            "rolling_z_score": rolling_flag,
+            "engine": "TunisianTelemetryAnomalyEngine",
+        }
+        if history and len(history) + 1 >= self.rolling_window:
+            values = np.vstack([history_values, reading])
+            result["forecast_next"] = {
+                "moisture_pct": self.forecast_next_value(
+                    values[:, 0], self.rolling_window
+                ),
+                "temp_c": self.forecast_next_value(
+                    values[:, 1], self.rolling_window
+                ),
+                "flow_l_min": self.forecast_next_value(
+                    values[:, 2], self.rolling_window
+                ),
+            }
+        return result
+
     def fit_and_evaluate_csv(self, csv_path) -> dict:
         """Evaluate Isolation Forest on the later part of a labelled CSV."""
         df = pd.read_csv(csv_path)
