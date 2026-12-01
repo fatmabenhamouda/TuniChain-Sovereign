@@ -80,7 +80,7 @@ class ModularSkillTests(unittest.TestCase):
         self.assertEqual(first["zk_commitment_hash"], second["zk_commitment_hash"])
         self.assertTrue(first["public_inputs"]["quota_compliance_verified"])
 
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(ValueError):
             skill.execute(**{**kwargs, "approved_units": 201.0})
 
 

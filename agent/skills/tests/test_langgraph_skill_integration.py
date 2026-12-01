@@ -9,10 +9,13 @@ import sys
 import types
 
 import pytest
+from langgraph.checkpoint.base import BaseCheckpointSaver
 
 
 @pytest.fixture
 def workflow_module(monkeypatch):
+    monkeypatch.setenv("AGENT_CHECKPOINT_DB_URI", "")
+    monkeypatch.setenv("AGENT_LLM_PROVIDER", "rule_based")
     contract_module = types.ModuleType("contracts.web3_zk_client")
 
     def fake_anchor_commitment_on_anvil(**kwargs):
@@ -30,6 +33,9 @@ def workflow_module(monkeypatch):
         }
 
     contract_module.anchor_commitment_on_anvil = fake_anchor_commitment_on_anvil
+    contract_module.build_zk_salted_commitment = (
+        lambda node_code, approved_units, max_quota: "0x" + "c" * 64
+    )
 
     mcp_module = types.ModuleType("mcp_server.mcp_client")
 
@@ -49,6 +55,11 @@ def workflow_module(monkeypatch):
         raise AssertionError(f"Unexpected MCP tool: {tool_name}")
 
     mcp_module.call_mcp_tool = fake_call_mcp_tool
+    mcp_module.read_mcp_resource = lambda uri: {
+        "max_daily_quota": 4200.0,
+        "critical_threshold": 35.0,
+        "priority_tier": "Priority-A",
+    }
 
     monkeypatch.setitem(sys.modules, "contracts.web3_zk_client", contract_module)
     monkeypatch.setitem(sys.modules, "mcp_server.mcp_client", mcp_module)
@@ -74,6 +85,7 @@ def test_three_skills_run_through_compiled_langgraph_workflow(workflow_module):
     assert result["anomaly_report"]["engine"] == "TunisianTelemetryAnomalyEngine"
     assert result["zk_receipt"]["skill"] == "ZKContractSettlementSkill"
     assert result["policy_report"]["is_compliant"] is True
+    assert result["mcp_context"]["max_daily_quota"] == 4200.0
     assert "DarjaDialectParserSkill" in result["skills_trace"]
     assert "TelemetryAnomalySkill" in result["skills_trace"]
     assert "ZKContractSettlementSkill" in result["skills_trace"]
@@ -130,6 +142,43 @@ def test_langgraph_passes_reading_and_history_to_ml_engine(workflow_module, monk
     }
 
 
+def test_postgres_checkpointer_is_configured_lazily(workflow_module, monkeypatch):
+    connection_calls = []
+    setup_calls = []
+
+    class FakeSaver(BaseCheckpointSaver):
+        def __init__(self, connection):
+            self.connection = connection
+
+        def setup(self):
+            setup_calls.append(True)
+
+    postgres_module = types.ModuleType("langgraph.checkpoint.postgres")
+    postgres_module.PostgresSaver = FakeSaver
+    psycopg_module = types.ModuleType("psycopg")
+    psycopg_module.connect = lambda *args, **kwargs: connection_calls.append(
+        (args, kwargs)
+    ) or object()
+    psycopg_rows_module = types.ModuleType("psycopg.rows")
+    psycopg_rows_module.dict_row = object()
+    monkeypatch.setitem(sys.modules, "langgraph.checkpoint.postgres", postgres_module)
+    monkeypatch.setitem(sys.modules, "psycopg", psycopg_module)
+    monkeypatch.setitem(sys.modules, "psycopg.rows", psycopg_rows_module)
+    monkeypatch.setenv(
+        "AGENT_CHECKPOINT_DB_URI", "postgresql://agent:secret@db:5432/agent"
+    )
+    monkeypatch.setattr(workflow_module, "sovereign_agent", None)
+    monkeypatch.setattr(workflow_module, "_postgres_checkpointer", None)
+    monkeypatch.setattr(workflow_module, "_postgres_connection", None)
+
+    workflow_module._get_agent()
+
+    assert setup_calls == [True]
+    assert connection_calls[0][1]["autocommit"] is True
+    assert connection_calls[0][1]["row_factory"] is psycopg_rows_module.dict_row
+    assert workflow_module._postgres_checkpointer.connection is workflow_module._postgres_connection
+
+
 def test_langgraph_rejects_allocation_after_one_policy_correction(
     workflow_module, monkeypatch
 ):
@@ -153,6 +202,11 @@ def test_langgraph_rejects_allocation_after_one_policy_correction(
         raise AssertionError(f"Unexpected MCP tool: {tool_name}")
 
     monkeypatch.setattr(workflow_module, "call_mcp_tool", always_reject_policy)
+    monkeypatch.setattr(
+        workflow_module,
+        "read_mcp_resource",
+        lambda uri: {"max_daily_quota": 1000.0},
+    )
     initial_state = {
         "thread_id": "member-3-rejection-test",
         "node_code": "KAS-SBEITLA-PLOT-04",
