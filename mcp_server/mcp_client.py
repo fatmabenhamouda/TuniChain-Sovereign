@@ -67,6 +67,30 @@ async def _call_mcp_tool_async(
     )
 
 
+async def _read_mcp_resource_async(resource_uri: str) -> Dict[str, Any]:
+    """Read and decode a JSON domain resource from the FastMCP server."""
+    server_parameters = StdioServerParameters(
+        command=sys.executable,
+        args=[MCP_SERVER_SCRIPT],
+        env=os.environ.copy(),
+    )
+    async with stdio_client(server_parameters) as (read_stream, write_stream):
+        async with ClientSession(read_stream, write_stream) as session:
+            await session.initialize()
+            result = await session.read_resource(resource_uri)
+
+    for item in result.contents:
+        text = getattr(item, "text", None)
+        if text:
+            try:
+                decoded = json.loads(text)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(decoded, dict):
+                return decoded
+    raise RuntimeError(f"MCP resource '{resource_uri}' did not return a JSON object.")
+
+
 def call_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     """Synchronous entry point for LangGraph's synchronous node functions."""
     try:
@@ -77,4 +101,15 @@ def call_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     raise RuntimeError(
         "call_mcp_tool() cannot run inside an active asyncio event loop. "
         "Use the asynchronous MCP client from an async workflow instead."
+    )
+
+
+def read_mcp_resource(resource_uri: str) -> Dict[str, Any]:
+    """Synchronous entry point for a FastMCP JSON resource read."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(_read_mcp_resource_async(resource_uri))
+    raise RuntimeError(
+        "read_mcp_resource() cannot run inside an active asyncio event loop."
     )

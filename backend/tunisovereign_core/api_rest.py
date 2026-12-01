@@ -5,6 +5,14 @@ Exposes:
 - GET/POST /api/v1/cooperatives/, /api/v1/telemetry/, /api/v1/anomalies/, /api/v1/zk-receipts/
 - POST /api/v1/darja-intent/ (Ingests Tunisian Darja voice transcript or text and triggers LangGraph loop)
 """
+import hashlib
+import base64
+import binascii
+import math
+import uuid
+
+from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers, viewsets, permissions, status, generics
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
@@ -22,6 +30,34 @@ from .models import (
     OnChainZKReceipt,
 )
 from agent.langgraph_agent import run_sovereign_agent_loop
+from agent.llm_client import transcribe_darja_audio
+
+
+def _recent_node_telemetry(node, limit=24):
+    """Return recent complete moisture/temperature/flow rows for one node."""
+    if node is None:
+        return []
+    rows = (
+        TelemetryReading.objects.filter(
+            node=node,
+            metric_type__in=("MOISTURE", "TEMP", "FLOW"),
+        )
+        .order_by("-timestamp")
+        .values("timestamp", "metric_type", "value")[: limit * 3]
+    )
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row["timestamp"], {})[row["metric_type"]] = row["value"]
+    history = [
+        {
+            "moisture_pct": values["MOISTURE"],
+            "temp_c": values["TEMP"],
+            "flow_l_min": values["FLOW"],
+        }
+        for _, values in sorted(grouped.items())
+        if {"MOISTURE", "TEMP", "FLOW"}.issubset(values)
+    ]
+    return history[-limit:]
 
 # ============================================================================
 # 0. User Registration Serializer
@@ -211,6 +247,7 @@ class AnomalyAndForecastEventSerializer(serializers.ModelSerializer):
             "severity",
             "isolation_forest_score",
             "forecasted_deficit_24h",
+            "forecast_next_json",
         )
 
 
@@ -387,7 +424,7 @@ class OnChainZKReceiptViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 @api_view(["POST"])
-@permission_classes([permissions.AllowAny])
+@permission_classes([permissions.IsAuthenticated])
 def darja_intent_webhook(request):
     """
     POST /api/v1/darja-intent/
@@ -396,16 +433,108 @@ def darja_intent_webhook(request):
     and returns the structured execution trace and on-chain receipt.
     """
     payload = request.data
-    state_out = run_sovereign_agent_loop({
-        "thread_id": payload.get("thread_id", "drf-darja-webhook-001"),
-        "node_code": payload.get("node_code", "KAS-SBEITLA-PLOT-04"),
-        "darja_input": payload.get(
+    node_code = payload.get("node_code", "KAS-SBEITLA-PLOT-04")
+    node = (
+        ResourceNodePlot.objects.select_related("coop")
+        .filter(node_code=node_code)
+        .first()
+    )
+    cooperative_id = payload.get("cooperative_id")
+    if node and cooperative_id and str(node.coop_id) != str(cooperative_id):
+        return Response(
+            {"detail": "node_code does not belong to cooperative_id."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if node is None:
+        return Response(
+            {"detail": "node_code must identify a registered telemetry node."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    cooperative = node.coop
+
+    user = request.user
+    if user.role == "COOP_MEMBER":
+        is_member = cooperative.memberships.filter(
+            user=user, is_active=True
+        ).exists()
+        if not is_member:
+            return Response(
+                {"detail": "You are not an active member of this cooperative."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+    elif user.role == "REGIONAL_AUDITOR":
+        return Response(
+            {"detail": "Regional auditors cannot execute settlement workflows."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    elif user.role not in {"NATIONAL_ADMIN", "AGENT_SERVICE"}:
+        return Response(
+            {"detail": "This account cannot execute settlement workflows."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    try:
+        moisture_pct = float(payload.get("moisture_pct", 28.4))
+        temp_c = float(payload.get("temp_c", 37.2))
+        flow_l_min = float(payload.get("flow_l_min", 182.0))
+    except (TypeError, ValueError):
+        return Response(
+            {"detail": "Telemetry values must be numeric."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if (
+        not all(math.isfinite(value) for value in (moisture_pct, temp_c, flow_l_min))
+        or not 0.0 <= moisture_pct <= 100.0
+        or flow_l_min < 0.0
+    ):
+        return Response(
+            {"detail": "Telemetry values are outside the supported range."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    audio_base64 = payload.get("audio_base64")
+    if audio_base64:
+        try:
+            audio_bytes = base64.b64decode(audio_base64, validate=True)
+        except (binascii.Error, ValueError):
+            return Response(
+                {"detail": "audio_base64 must be valid base64-encoded audio."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(audio_bytes) > 25 * 1024 * 1024:
+            return Response(
+                {"detail": "Audio uploads must be 25 MB or smaller."},
+                status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            )
+        try:
+            darja_input = transcribe_darja_audio(
+                audio_bytes, payload.get("audio_filename", "audio.wav")
+            )
+        except (RuntimeError, ValueError) as error:
+            return Response(
+                {"detail": str(error)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+    else:
+        darja_input = payload.get(
             "darja_input",
             "Ya khouya fi Kasserine el sonda habtet 28% wel skhana 37 darja, lazmenna maa urgent!",
-        ),
-        "moisture_pct": float(payload.get("moisture_pct", 28.4)),
-        "temp_c": float(payload.get("temp_c", 37.2)),
-        "flow_l_min": float(payload.get("flow_l_min", 182.0)),
+        )
+    if not isinstance(darja_input, str) or not darja_input.strip():
+        return Response(
+            {"detail": "darja_input must be a non-empty transcript."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    client_thread_id = str(payload.get("thread_id") or uuid.uuid4().hex)
+    thread_id = hashlib.sha256(
+        f"{cooperative.pk}:{user.pk}:{client_thread_id}".encode("utf-8")
+    ).hexdigest()
+    state_out = run_sovereign_agent_loop({
+        "thread_id": thread_id,
+        "node_code": node_code,
+        "darja_input": darja_input,
+        "moisture_pct": moisture_pct,
+        "temp_c": temp_c,
+        "flow_l_min": flow_l_min,
+        "telemetry_history": _recent_node_telemetry(node),
         "parsed_intent": {},
         "anomaly_report": {},
         "mcp_allocation": {},
@@ -413,4 +542,73 @@ def darja_intent_webhook(request):
         "skills_trace": [],
         "final_explanation": "",
     })
+
+    now = timezone.now()
+    anomaly_report = state_out.get("anomaly_report", {})
+    forecast = anomaly_report.get("forecast_next", {})
+    with transaction.atomic():
+        if node:
+            TelemetryReading.objects.bulk_create(
+                [
+                    TelemetryReading(
+                        node=node,
+                        timestamp=now,
+                        metric_type=metric_type,
+                        value=value,
+                        ingestion_protocol="agent-webhook",
+                    )
+                    for metric_type, value in (
+                        ("MOISTURE", moisture_pct),
+                        ("TEMP", temp_c),
+                        ("FLOW", flow_l_min),
+                    )
+                ]
+            )
+            if anomaly_report.get("is_anomaly") or forecast:
+                severity = anomaly_report.get("severity", "LOW")
+                AnomalyAndForecastEvent.objects.create(
+                    node=node,
+                    anomaly_type=(
+                        anomaly_report.get("diagnosis")
+                        or ("FORECAST" if forecast else "ML_ANOMALY")
+                    )[:64],
+                    severity=severity,
+                    isolation_forest_score=float(
+                        anomaly_report.get(
+                            "isolation_forest_score",
+                            anomaly_report.get("anomaly_confidence", 0.0),
+                        )
+                    ),
+                    forecasted_deficit_24h=0.0,
+                    forecast_next_json=forecast,
+                )
+
+        execution = AgentLoopExecution.objects.create(
+            coop=cooperative,
+            node=node,
+            thread_id=thread_id,
+            trigger_source="DARJA_WEBHOOK",
+            darja_transcript=darja_input,
+            parsed_intent_json=state_out.get("parsed_intent", {}),
+            mcp_tools_invoked=[
+                item for item in state_out.get("skills_trace", [])
+                if item.startswith("MCP::")
+            ],
+            skills_executed=state_out.get("skills_trace", []),
+            final_recommendation=state_out.get("final_explanation", ""),
+            confidence_score=float(anomaly_report.get("anomaly_confidence", 0.0)),
+        )
+        receipt_data = state_out.get("zk_receipt", {})
+        if receipt_data.get("is_verified_on_chain"):
+            receipt = OnChainZKReceipt.objects.create(
+                agent_execution=execution,
+                zk_commitment_hash=receipt_data["zk_commitment_hash"],
+                public_inputs_json=receipt_data.get("public_inputs", {}),
+                tx_hash=receipt_data["tx_hash"],
+                block_number=receipt_data["block_number"],
+                network_name=receipt_data["network"][:32],
+                is_verified_on_chain=True,
+            )
+            state_out["persisted_receipt_id"] = receipt.pk
+        state_out["persisted_execution_id"] = execution.pk
     return Response(state_out, status=status.HTTP_200_OK)

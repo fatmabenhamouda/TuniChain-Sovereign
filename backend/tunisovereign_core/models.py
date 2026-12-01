@@ -61,6 +61,7 @@ class AnomalyAndForecastEvent(models.Model):
     class Severity(models.TextChoices):
         LOW = "LOW", "Low"
         MEDIUM = "MEDIUM", "Medium"
+        HIGH = "HIGH", "High"
         CRITICAL = "CRITICAL", "Critical Breach / Leak / Diversion"
 
     node = models.ForeignKey(ResourceNodePlot, on_delete=models.CASCADE, related_name="anomalies")
@@ -69,6 +70,7 @@ class AnomalyAndForecastEvent(models.Model):
     severity = models.CharField(max_length=16, choices=Severity.choices)
     isolation_forest_score = models.FloatField()
     forecasted_deficit_24h = models.FloatField(default=0.0)
+    forecast_next_json = models.JSONField(default=dict, blank=True)
 
 
 

@@ -1,23 +1,28 @@
-"""Five-node LangGraph workflow for the TuniSovereign agent."""
+"""Stateful intake-to-contract LangGraph workflow for the TuniSovereign agent."""
 
 import os
 import sys
 from typing import Any, Dict, List, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from dotenv import load_dotenv
 
 REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+load_dotenv(os.path.join(REPOSITORY_ROOT, ".env"))
 if REPOSITORY_ROOT not in sys.path:
     sys.path.insert(0, REPOSITORY_ROOT)
 
 from agent.skills.tunisovereign_skills import (
-    DarjaDialectParserSkill,
     TelemetryAnomalySkill,
     ZKContractSettlementSkill,
 )
+from agent.llm_client import extract_darja_intent
 from backend.tunisovereign_core.ml_anomaly import TunisianTelemetryAnomalyEngine
-from contracts.web3_zk_client import anchor_commitment_on_anvil
-from mcp_server.mcp_client import call_mcp_tool
+from contracts.web3_zk_client import (
+    anchor_commitment_on_anvil,
+    build_zk_salted_commitment,
+)
+from mcp_server.mcp_client import call_mcp_tool, read_mcp_resource
 
 
 class SovereignAgentState(TypedDict, total=False):
@@ -31,6 +36,7 @@ class SovereignAgentState(TypedDict, total=False):
     flow_l_min: float
     telemetry_history: List[Dict[str, float]]
     parsed_intent: Dict[str, Any]
+    mcp_context: Dict[str, Any]
     anomaly_report: Dict[str, Any]
     mcp_allocation: Dict[str, Any]
     policy_report: Dict[str, Any]
@@ -43,16 +49,34 @@ class SovereignAgentState(TypedDict, total=False):
 
 
 def parse_darja_request(state: SovereignAgentState) -> Dict[str, Any]:
-    """Node 1: convert the Darja request into a structured intent."""
-    skill = DarjaDialectParserSkill()
+    """Node 1: extract a Darja intent using Groq/Ollama with rule fallback."""
+    intent = extract_darja_intent(state["darja_input"])
+    trace_label = (
+        "DarjaDialectParserSkill"
+        if intent["llm_provider"] == "rule_based_fallback"
+        else f"LLM::{intent['llm_provider']}::DarjaDialectParserSkill"
+    )
     return {
-        "parsed_intent": skill.execute(state["darja_input"]),
-        "skills_trace": state.get("skills_trace", []) + [skill.skill_name],
+        "parsed_intent": intent,
+        "skills_trace": state.get("skills_trace", []) + [trace_label],
+    }
+
+
+def load_mcp_context(state: SovereignAgentState) -> Dict[str, Any]:
+    """Node 2: load quota policy context from an MCP resource."""
+    governorate = state["parsed_intent"]["governorate"]
+    policy = read_mcp_resource(
+        f"tunisovereign://governorate/{governorate}/quota-policy"
+    )
+    return {
+        "mcp_context": policy,
+        "skills_trace": state.get("skills_trace", [])
+        + ["MCP::governorate_quota_policy_resource"],
     }
 
 
 def detect_telemetry_anomaly(state: SovereignAgentState) -> Dict[str, Any]:
-    """Node 2: combine the ML engine with the human-readable anomaly skill."""
+    """Node 3: combine the ML engine with the human-readable anomaly skill."""
     skill = TelemetryAnomalySkill()
     report = skill.execute(
         state["moisture_pct"], state["temp_c"], state["flow_l_min"]
@@ -83,8 +107,9 @@ def detect_telemetry_anomaly(state: SovereignAgentState) -> Dict[str, Any]:
 
 
 def calculate_mcp_allocation(state: SovereignAgentState) -> Dict[str, Any]:
-    """Node 3: call the allocation tool through the MCP protocol."""
+    """Call MCP allocation tool using the policy context loaded earlier."""
     intent = state["parsed_intent"]
+    policy_context = state["mcp_context"]
     allocation = call_mcp_tool(
         "calculate_sovereign_quota_allocation",
         {
@@ -94,6 +119,8 @@ def calculate_mcp_allocation(state: SovereignAgentState) -> Dict[str, Any]:
             "requested_units": intent["requested_units"],
         },
     )
+    if allocation["max_daily_quota"] != policy_context["max_daily_quota"]:
+        raise RuntimeError("MCP quota tool disagrees with the loaded quota resource")
     return {
         "mcp_allocation": allocation,
         "skills_trace": state.get("skills_trace", [])
@@ -145,8 +172,8 @@ def route_after_policy_gate(
     return "reject"
 
 
-def settle_with_zk_commitment(state: SovereignAgentState) -> Dict[str, Any]:
-    """Node 5: create the ZK receipt and pass it to the Web3.py client."""
+def create_zk_commitment(state: SovereignAgentState) -> Dict[str, Any]:
+    """Node 5: generate a salted commitment and validate the quota witness."""
     allocation = state["mcp_allocation"]
     intent = state["parsed_intent"]
     approved_units = allocation["recommended_units"]
@@ -160,17 +187,47 @@ def settle_with_zk_commitment(state: SovereignAgentState) -> Dict[str, Any]:
         max_quota=max_quota,
         thread_id=state["thread_id"],
     )
+    commitment_hash = build_zk_salted_commitment(
+        state["node_code"], approved_units, max_quota
+    )
+    receipt = {
+        **skill_receipt,
+        "skill": skill.skill_name,
+        "zk_commitment_hash": commitment_hash,
+        "public_inputs": {
+            "governorate": intent["governorate"],
+            "approved_units": approved_units,
+            "max_quota": max_quota,
+            "range_check_passed": approved_units <= max_quota,
+        },
+        "commitment_scheme": "salted-sha256",
+    }
+    return {
+        "zk_receipt": receipt,
+        "skills_trace": state.get("skills_trace", []) + [skill.skill_name],
+    }
+
+
+def execute_smart_contract(state: SovereignAgentState) -> Dict[str, Any]:
+    """Node 6: submit the salted commitment to TuniSovereignLedger."""
+    allocation = state["mcp_allocation"]
+    intent = state["parsed_intent"]
+    previous_receipt = state["zk_receipt"]
+    approved_units = allocation["recommended_units"]
+    max_quota = allocation["max_daily_quota"]
     web3_receipt = anchor_commitment_on_anvil(
         node_code=state["node_code"],
         governorate=intent["governorate"],
         agent_thread_id=state["thread_id"],
         approved_units=approved_units,
         max_quota=max_quota,
+        commitment_hash=previous_receipt["zk_commitment_hash"],
     )
     receipt = {
-        **skill_receipt,
+        **previous_receipt,
         **web3_receipt,
-        "skill": skill.skill_name,
+        "skill": previous_receipt["skill"],
+        "commitment_scheme": "salted-sha256",
     }
     explanation = (
         f"[TuniSovereign-AI Agent | Thread {state['thread_id']}] "
@@ -188,7 +245,7 @@ def settle_with_zk_commitment(state: SovereignAgentState) -> Dict[str, Any]:
         "zk_receipt": receipt,
         "final_explanation": explanation,
         "skills_trace": state.get("skills_trace", [])
-        + [skill.skill_name, "Web3.py::anchor_commitment_on_anvil"],
+        + ["Web3.py::TuniSovereignLedger.anchorZKSettlement"],
     }
 
 
@@ -206,18 +263,21 @@ def reject_non_compliant_allocation(state: SovereignAgentState) -> Dict[str, Any
     }
 
 
-def build_sovereign_agent():
-    """Build and compile the five-node cyclic LangGraph state machine."""
+def build_sovereign_agent(checkpointer=None):
+    """Build the cyclic intake-to-contract workflow with optional checkpoints."""
     graph = StateGraph(SovereignAgentState)
     graph.add_node("darja_intake", parse_darja_request)
+    graph.add_node("mcp_context", load_mcp_context)
     graph.add_node("telemetry_anomaly", detect_telemetry_anomaly)
     graph.add_node("mcp_allocation", calculate_mcp_allocation)
     graph.add_node("policy_gate", policy_self_correction_gate)
-    graph.add_node("zk_settlement", settle_with_zk_commitment)
+    graph.add_node("zk_prover", create_zk_commitment)
+    graph.add_node("contract_execution", execute_smart_contract)
     graph.add_node("policy_rejection", reject_non_compliant_allocation)
 
     graph.add_edge(START, "darja_intake")
-    graph.add_edge("darja_intake", "telemetry_anomaly")
+    graph.add_edge("darja_intake", "mcp_context")
+    graph.add_edge("mcp_context", "telemetry_anomaly")
     graph.add_edge("telemetry_anomaly", "mcp_allocation")
     graph.add_edge("mcp_allocation", "policy_gate")
     graph.add_conditional_edges(
@@ -225,17 +285,47 @@ def build_sovereign_agent():
         route_after_policy_gate,
         {
             "recalculate": "mcp_allocation",
-            "settle": "zk_settlement",
+            "settle": "zk_prover",
             "reject": "policy_rejection",
         },
     )
-    graph.add_edge("zk_settlement", END)
+    graph.add_edge("zk_prover", "contract_execution")
+    graph.add_edge("contract_execution", END)
     graph.add_edge("policy_rejection", END)
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
 
 
 # Compile once and reuse the graph for every invocation.
-sovereign_agent = build_sovereign_agent()
+sovereign_agent = None
+_postgres_checkpointer = None
+_postgres_connection = None
+
+
+def _get_agent():
+    """Lazily create the optional PostgreSQL-backed LangGraph checkpointer."""
+    global sovereign_agent, _postgres_checkpointer, _postgres_connection
+    if sovereign_agent is not None:
+        return sovereign_agent
+
+    checkpointer = None
+    database_uri = os.getenv("AGENT_CHECKPOINT_DB_URI", "").strip()
+    if database_uri:
+        import psycopg
+        from langgraph.checkpoint.postgres import PostgresSaver
+        from psycopg.rows import dict_row
+
+        _postgres_connection = psycopg.connect(
+            database_uri,
+            autocommit=True,
+            prepare_threshold=0,
+            row_factory=dict_row,
+        )
+        _postgres_checkpointer = PostgresSaver(_postgres_connection)
+        _postgres_checkpointer.setup()
+        checkpointer = _postgres_checkpointer
+
+    sovereign_agent = build_sovereign_agent(checkpointer)
+    return sovereign_agent
 
 
 def run_sovereign_agent_loop(
@@ -247,7 +337,10 @@ def run_sovereign_agent_loop(
     state["policy_correction_count"] = 0
     state["policy_correction_applied"] = False
     state["policy_recalculation_pending"] = False
-    return sovereign_agent.invoke(state)
+    return _get_agent().invoke(
+        state,
+        config={"configurable": {"thread_id": state["thread_id"]}},
+    )
 
 
 if __name__ == "__main__":

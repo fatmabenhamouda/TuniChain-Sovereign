@@ -1,68 +1,59 @@
-# Member 2 — Week 3: MCP Tools Integration with LangGraph
-
-## Scope
-
-This contribution connects the two quota tools exposed by the FastMCP server
-to the LangGraph workflow using the MCP client protocol over local stdio.
+# Member 2 — Week 3: MCP and LangGraph Integration
 
 ## MCP integration
 
-The agent no longer imports and calls the decorated Python tool functions
-directly. It uses `mcp_server/mcp_client.py`, which:
+The LangGraph workflow uses `mcp_server/mcp_client.py` over the MCP stdio
+protocol. Its context node reads the governorate quota-policy Resource before
+ML verification; allocation and policy nodes call the MCP quota Tools.
 
-1. Starts `mcp_server/tunisovereign_mcp.py` as a local MCP stdio server.
-2. Opens an MCP `ClientSession` and initializes the protocol.
-3. Calls the requested MCP tool by its registered name.
-4. Returns the structured tool result to the LangGraph node.
-5. Closes the session and server process.
+The client bridge:
 
-The workflow calls:
-- `calculate_sovereign_quota_allocation` from the allocation node.
-- `validate_sovereign_quota_compliance` from the policy gate.
+1. Starts `mcp_server/tunisovereign_mcp.py` as an MCP stdio server.
+2. Opens and initializes a `ClientSession`.
+3. Reads a Resource or invokes a registered Tool.
+4. Decodes the structured result for the LangGraph node.
+5. Closes the server process.
 
-## Graph flow
+## Current graph flow
 
 ```text
 START
-  |
-  v
-1. darja_intake
-  |
-  v
-2. telemetry_anomaly
-  |
-  v
-3. mcp_allocation  <--------------------+
-  |                                     |
-  v                                     |
-4. policy_gate -- correction needed ----+
-  |
-  +-- compliant --> 5. zk_settlement --> END
-  |
-  +-- still non-compliant --> policy_rejection --> END
+  -> darja_intake (Groq/Ollama, deterministic fallback)
+  -> mcp_context (quota policy Resource)
+  -> telemetry_anomaly (IsolationForest + optional rolling history)
+  -> mcp_allocation <---------------------------+
+  -> policy_gate -- one correction/recalculation-+
+       | compliant
+       v
+     zk_prover (salted SHA-256 commitment)
+       -> contract_execution (Web3 transaction + event check)
+       -> END
+       | still non-compliant
+       v
+     policy_rejection -> END
 ```
 
-The graph has five main processing nodes and one terminal rejection node.
-The policy gate permits one correction/recalculation cycle.
+The graph uses PostgreSQL checkpoints when `AGENT_CHECKPOINT_DB_URI` is set.
+The Django endpoint accepts text transcripts or base64 audio; audio is
+transcribed with Groq Whisper before intent extraction.
+The Django webhook loads recent telemetry, runs the graph, and persists the
+agent execution, telemetry/anomaly results, and verified `OnChainZKReceipt`.
 
 ## Local execution
 
-From the repository root, install the dependencies with the existing Pipenv
-environment and run:
-
 ```bash
-pipenv install
-pipenv run python agent/langgraph_agent.py
+cp .env.example .env
+# Set GROQ_API_KEY, or choose AGENT_LLM_PROVIDER=ollama.
+docker compose up --build
 ```
 
-The MCP server is launched automatically by the client bridge for each tool
-call; a separate manual MCP server process is not required.
+Compose starts PostgreSQL, Anvil, and Redis, deploys the ledger, applies Django
+migrations, and runs the API and dashboard. The MCP server is launched by the
+client bridge; no manual MCP server process is needed.
 
-## Current limitations
+## Cryptographic scope
 
-- This contribution integrates the quota tools through the MCP protocol.
-- The current Web3 client still returns a simulated receipt when Anvil is
-  unavailable. A simulated receipt is not a real blockchain transaction.
-- Contract compilation, deployment, and an actual on-chain contract call
-  remain separate blockchain integration work.
-- Tests have not been run yet.
+The workflow generates a random-salted SHA-256 commitment and the contract
+checks the quota bound before storing it. The current contract does not verify
+a cryptographic zero-knowledge proof; the committed private witness is never
+included in the transaction.

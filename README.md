@@ -38,8 +38,8 @@
                     v                                   v
 +---------------------------------------+   +-------------------------------------------------------+
 | LAYER 2: DUAL ML ANOMALY & FORECAST   |   | LAYER 3 & 4: STATEFUL LANGGRAPH AGENT + FASTMCP       |
-| - IsolationForest + Rolling Z-Score   |   | - Cyclic StateGraph (Intake -> Anomaly -> MCP Tool    |
-| - Diurnal Semi-Arid / Cold-Chain Sim  |   |   -> Policy Self-Correction Gate -> ZK Prover)        |
+| - IsolationForest + Rolling Z-Score   |   | - Stateful graph (Intake -> MCP Context -> ML -> Gate|
+| - Diurnal Semi-Arid / Cold-Chain Sim  |   |   -> Commitment -> Contract Execution)                |
 | - Precision / Recall / F1 Harness     |   | - FastMCP Server (@mcp.resource & @mcp.tool)          |
 +---------------------------------------+   | - 3 Modular Skills (Darja NLP, Anomaly, ZK Web3)      |
                                             +---------------------------+---------------------------+
@@ -59,7 +59,7 @@
 tunisovereign_ds2_starter_template/
 ├── backend/
 │   └── tunisovereign_core/
-│       ├── models.py                      # 7 core Django 6 ORM models & custom StakeholderUser
+│       ├── models.py                      # Django users, telemetry, executions & chain receipts
 │       ├── api_rest.py                    # DRF ViewSets, custom SimpleJWT claims & Darja webhook
 │       ├── schema_graphql.py              # Strawberry GraphQL schema with DataLoader batching
 │       └── ml_anomaly.py                  # IsolationForest + Rolling Z-Score & Precision/Recall/F1 harness
@@ -72,17 +72,19 @@ tunisovereign_ds2_starter_template/
 ├── mcp_server/
 │   └── tunisovereign_mcp.py               # Official Python FastMCP server (@mcp.resource & @mcp.tool)
 ├── agent/
-│   ├── langgraph_agent.py                 # 5-node stateful LangGraph StateGraph orchestration loop
+│   ├── langgraph_agent.py                 # Stateful LangGraph and PostgreSQL checkpoints
+│   ├── llm_client.py                      # Groq/Ollama Darja extraction with rules fallback
 │   └── skills/
 │       └── tunisovereign_skills.py        # 3 modular skills: DarjaDialectParser, TelemetryAnomaly, ZKSettlement
 ├── contracts/
 │   ├── TuniSovereignLedger.sol            # Solidity ^0.8.20 smart contract enforcing quota compliance
-│   └── web3_zk_client.py                  # Web3.py client & salted zero-knowledge commitment prover
+│   ├── deploy_ledger.py                   # Compile and deploy to the configured EVM RPC
+│   └── web3_zk_client.py                  # Web3.py signed transaction & salted commitment
 ├── workflows/
 │   └── tunisovereign_n8n_boundary_workflow.json  # Ready-to-import n8n webhook & alert workflow
 ├── dashboard/
 │   └── streamlit_command_center.py        # Interactive Streamlit + Plotly Command-Center Dashboard
-├── docker-compose.yml                     # Full containerized stack (Postgres 16, Redis 7, Anvil, n8n, UI)
+├── docker-compose.yml                     # Postgres, Redis, Anvil, deployer, Django API, n8n, UI
 ├── Dockerfile                             # Python 3.11 container image definition
 ├── requirements.txt                       # Python dependencies anchored on Django >= 6.0
 ├── .env.example                           # Environment template for Django, Postgres, Groq/Ollama & Web3
@@ -97,16 +99,21 @@ tunisovereign_ds2_starter_template/
    ```bash
    cp .env.example .env
    ```
+   Set a real `GROQ_API_KEY`, or choose `AGENT_LLM_PROVIDER=ollama` and ensure the local Ollama model is available. Keep the PostgreSQL checkpoint URI and Anvil RPC aligned with where the API runs.
 
-2. **Build and launch all services (PostgreSQL 16, Redis 7, Foundry Anvil EVM, n8n, and Streamlit Cockpit):**
+2. **Build and launch all services (PostgreSQL, Redis, Anvil, contract deployment, Django API, n8n, and Streamlit):**
    ```bash
    docker compose up --build
    ```
+   Compose compiles and deploys the ledger, shares its ABI with the API and dashboard, applies Django migrations, and enables PostgreSQL-backed LangGraph checkpoints.
 
 3. **Access running endpoints:**
    - **Streamlit Command Center:** `http://localhost:8501`
+   - **Django API:** `http://localhost:8000`
    - **Foundry Anvil Local EVM RPC:** `http://localhost:8545` (`ChainID: 31337`)
    - **n8n Boundary Workflow Editor:** `http://localhost:5678`
+
+4. **Run the agent endpoint:** authenticate to `/api/auth/login/`, then send a bearer token to `POST /api/v1/darja-intent/` with a registered `node_code` and telemetry values. Active cooperative members, national admins, and the agent service role can execute it. Provide `darja_input` text, or send `audio_base64` to transcribe with Groq Whisper before LLM intent extraction.
 
 ### Option B: Local Python Virtual Environment (Step-by-Step Verification)
 
@@ -144,6 +151,7 @@ tunisovereign_ds2_starter_template/
    ```bash
    python agent/langgraph_agent.py
    ```
+   This direct command expects PostgreSQL and a deployed contract artifact. Use Docker Compose for a complete local stack; it starts Anvil, deploys the contract, and shares the artifact with the API and dashboard.
    *Sample Output:*
    ```text
    [TuniSovereign-AI Agent | Thread ds2-kasserine-2026-001] Parsed Darja request for Kasserine (Node KAS-SBEITLA-PLOT-04). Anomaly status: CRITICAL (confidence=0.841). MCP approved 3200.0 units (<= 4200.0 max quota). Anchored ZK Commitment 0x7b98ec43b497351b... in Tx 0x3f8a901c2d4e6f8a...
@@ -175,8 +183,8 @@ Every student group (4 students) implements the unified 6-layer **Django 6** arc
   Initialize PostgreSQL/Redis in `docker-compose.yml`, custom `StakeholderUser` (4 roles), UML Class & Sequence Diagrams, custom `SimpleJWT` endpoints, DRF ViewSets, Strawberry GraphQL with `DataLoader`, and `grpcio` telemetry ingestion.
 - **Week 2 (Nov 18 – Nov 24, 2026) — ML Anomaly Engine, Custom `FastMCP` Server & Modular Skills:**
   Implement `IsolationForest` + Rolling Statistical Z-Score anomaly detection with Precision/Recall/F1 evaluation, expose domain `@mcp.resource()` and `@mcp.tool()` endpoints via `FastMCP`, and unit-test the 3 modular Agent Skills.
-- **Week 3 (Nov 25 – Dec 1, 2026) — Cyclic `LangGraph` Agent & ZK Solidity Settlement:**
-  Wire the 5-node `LangGraph` state machine with policy self-correction loops, compile and deploy `TuniSovereignLedger.sol` on local Foundry Anvil, and anchor salted SHA-256 / ZK range commitments via `Web3.py`.
+- **Week 3 (Nov 25 – Dec 1, 2026) — Stateful `LangGraph` Agent & Solidity Settlement:**
+  Run the ordered intake → MCP policy context → ML verification → policy gate → salted commitment → contract execution graph. Configure Groq (`llama-3.3-70b-versatile`) or local Ollama for Darja intent extraction; invalid or unavailable LLM responses fall back to the deterministic parser. LangGraph checkpoints use PostgreSQL when `AGENT_CHECKPOINT_DB_URI` is set. The authenticated Django webhook loads recent node telemetry, runs the workflow, and stores the execution and verified chain receipt. The ledger checks quota and anchors a salted SHA-256 commitment; this hash commitment is not a cryptographic zero-knowledge proof.
 - **Week 4 (Dec 2 – Dec 8, 2026) — Command-Center Dashboard, `n8n` Boundary Automation & Packaging:**
   Connect the live Governorate Map, Telemetry Charts, Agent Trace Console, and On-Chain Verifier in Streamlit/Web UI, import `workflows/tunisovereign_n8n_boundary_workflow.json`, record the 5–10 min `.mp4` demo video, and submit by **Tuesday, December 8, 2026 at 23:59**.
 

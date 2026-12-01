@@ -1,6 +1,10 @@
 # Dependencies for focused ML, Skill, and LangGraph integration tests
 pytest>=8.0
 langgraph>=0.2.35
+langgraph-checkpoint-postgres>=2.0.0
+psycopg[binary]>=3.2
 scikit-learn>=1.5.2
 numpy>=1.26.4
 pandas>=2.2.3
+requests>=2.32.3
+python-dotenv>=1.0.1

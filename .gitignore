@@ -22,6 +22,7 @@ staticfiles/
 cache/
 out/
 broadcast/
+contracts/build/
 
 # OS & IDE files
 .DS_Store

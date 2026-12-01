@@ -24,6 +24,7 @@ load_dotenv(BASE_DIR.parent / ".env")
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+DATA_UPLOAD_MAX_MEMORY_SIZE = 36 * 1024 * 1024
 
 
 # Application definition

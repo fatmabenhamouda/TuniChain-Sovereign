@@ -230,6 +230,9 @@ class TunisianTelemetryAnomalyEngine:
             self._inference_model_fitted = True
 
         isolation_forest_flag = bool(self.model.predict(reading.reshape(1, -1))[0] == -1)
+        isolation_forest_score = float(
+            self.model.score_samples(reading.reshape(1, -1))[0]
+        )
         rolling_flags = np.zeros(3, dtype=bool)
         if history:
             history_values = np.asarray(
@@ -259,6 +262,7 @@ class TunisianTelemetryAnomalyEngine:
             "severity": "CRITICAL" if signal_count == 2 else "HIGH" if anomaly else "LOW",
             "anomaly_confidence": round(0.5 + 0.25 * signal_count, 2) if anomaly else 0.05,
             "isolation_forest": isolation_forest_flag,
+            "isolation_forest_score": isolation_forest_score,
             "rolling_z_score": rolling_flag,
             "engine": "TunisianTelemetryAnomalyEngine",
         }
