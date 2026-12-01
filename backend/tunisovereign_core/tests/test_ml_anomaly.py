@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 import numpy as np
 
@@ -62,6 +63,35 @@ class SyntheticBenchmarkTests(unittest.TestCase):
             self.assertIn("precision", result[detector])
             self.assertIn("recall", result[detector])
             self.assertIn("f1_score", result[detector])
+
+
+class CsvBenchmarkTests(unittest.TestCase):
+    def test_csv_benchmark_reports_detection_metrics(self):
+        csv_path = (
+            Path(__file__).resolve().parents[3]
+            / "simulator"
+            / "output"
+            / "simulated_telemetry.csv"
+        )
+
+        engine = TunisianTelemetryAnomalyEngine()
+        result = engine.fit_and_evaluate_csv(csv_path)
+
+        self.assertEqual(result["samples"], 432)
+        self.assertEqual(result["true_anomalies"], 30)
+
+        for metric in ("precision", "recall", "f1_score"):
+            self.assertIn(metric, result)
+
+        for detector in (
+            "isolation_forest",
+            "rolling_z_score",
+            "combined",
+        ):
+            self.assertIn(detector, result)
+
+            for metric in ("precision", "recall", "f1_score"):
+                self.assertIn(metric, result[detector])
 
 
 if __name__ == "__main__":
