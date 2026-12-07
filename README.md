@@ -83,7 +83,7 @@ tunisovereign_ds2_starter_template/
 ├── workflows/
 │   └── tunisovereign_n8n_boundary_workflow.json  # Ready-to-import n8n webhook & alert workflow
 ├── dashboard/
-│   └── streamlit_command_center.py        # Interactive Streamlit + Plotly Command-Center Dashboard
+│   └── streamlit_command_center.py        # Live Streamlit map, telemetry, agent trace and receipt verifier
 ├── docker-compose.yml                     # Postgres, Redis, Anvil, deployer, Django API, n8n, UI
 ├── Dockerfile                             # Python 3.11 container image definition
 ├── requirements.txt                       # Python dependencies anchored on Django >= 6.0
@@ -161,6 +161,9 @@ tunisovereign_ds2_starter_template/
    ```bash
    streamlit run dashboard/streamlit_command_center.py
    ```
+   The dashboard starts in synthetic demo mode. Sign in with a Django account to read the protected REST API and run the agent against a registered node. On HIGH or CRITICAL results it forwards the alert to the n8n production webhook. Import `workflows/tunisovereign_n8n_boundary_workflow.json` through n8n, then activate **TuniSovereign Boundary Alert Intake** before the end-to-end run. The blockchain tab checks transaction inclusion and receipt status against the configured RPC.
+
+7. **Week 4 presentation and demo materials:** use `doc/WEEK4_DEMO_SCRIPT.md` and `doc/WEEK4_PRESENTATION_OUTLINE.md`; final MP4 and exported slides belong in `submission/` before packaging. See `doc/WEEK4_SUBMISSION.md` for the final archive checklist.
 
 ## 🌍 The 8 Tunisian National Impact Tracks
 

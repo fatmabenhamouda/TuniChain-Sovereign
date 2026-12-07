@@ -1,0 +1,31 @@
+sequenceDiagram
+    actor Operator as Cooperative operator
+    participant UI as Streamlit dashboard
+    participant API as Django REST API
+    participant Agent as LangGraph agent
+    participant MCP as FastMCP policy tools
+    participant ML as Anomaly engine
+    participant Ledger as Anvil ledger
+    participant DB as PostgreSQL
+    participant N8N as n8n alert workflow
+
+    Operator->>UI: Enter Darja text or voice and telemetry
+    UI->>API: POST /api/v1/darja-intent/ with JWT
+    API->>API: Check role, membership, and registered node
+    API->>Agent: Run stateful workflow
+    Agent->>MCP: Read governorate quota policy
+    MCP-->>Agent: Return quota policy
+    Agent->>ML: Analyze telemetry snapshot
+    ML-->>Agent: Return anomaly severity and confidence
+    Agent->>MCP: Calculate allocation and validate quota
+    MCP-->>Agent: Return allocation and policy result
+    Agent->>Ledger: Anchor salted commitment and quota witness
+    Ledger-->>Agent: Return transaction hash and block
+    Agent-->>API: Return intent, trace, anomaly, allocation, receipt
+    API->>DB: Persist telemetry, execution, anomaly, and verified receipt
+    API-->>UI: Return structured result
+    opt Severity is HIGH or CRITICAL
+        UI->>N8N: POST boundary alert payload
+        N8N->>N8N: Branch on CRITICAL and record alert execution
+        N8N-->>UI: Return webhook execution response
+    end
