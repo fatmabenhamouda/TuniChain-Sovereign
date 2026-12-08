@@ -12,16 +12,16 @@ from backend.tunisovereign_core.ml_anomaly import TunisianTelemetryAnomalyEngine
 
 st.set_page_config(page_title="TuniSovereign-AI Command Center (ISG Tunis DS2)", layout="wide")
 
-st.title("TuniSovereign-AI: Multi-Protocol Django 6, LangGraph, MCP & ZK Blockchain Cockpit")
+st.title("TuniSovereign-AI: Multi-Protocol Django 6, LangGraph, MCP & Blockchain Cockpit")
 st.caption("Higher Institute of Management of Tunis (ISG Tunis) — 3-BI & 3-BIS Capstone (Chaouki Bayoudhi)")
 
 col1, col2, col3, col4 = st.columns(4)
 col1.metric("Active Tunisian Governorates", "8 Hubs", "Kasserine, Sidi Bouzid, Gafsa...")
 col2.metric("Multi-Protocol Ingress", "REST + GraphQL + gRPC", "Django 6 Core")
 col3.metric("Agent & MCP Architecture", "LangGraph + FastMCP", "3 Modular Skills")
-col4.metric("Blockchain & ZK Layer", "Foundry Anvil / Amoy", "Zero-Leakage Proofs")
+col4.metric("Blockchain Commitment Layer", "Foundry Anvil / Amoy", "Salted SHA-256 Anchoring")
 
-st.subheader("1. Interactive Tunisian Darja Agent Loop, MCP & ZK Smart-Contract Simulator")
+st.subheader("1. Interactive Tunisian Darja Agent Loop, MCP & Smart-Contract Simulator")
 with st.form("darja_agent_form"):
     c1, c2 = st.columns(2)
     darja_text = c1.text_input(
