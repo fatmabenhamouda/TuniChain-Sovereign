@@ -16,6 +16,25 @@ from web3 import Web3
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 
+SUPPORTED_CHAIN_IDS = {
+    31337: "Anvil local",
+    80002: "Polygon Amoy",
+    421614: "Arbitrum Sepolia",
+}
+
+
+def validate_chain_id(chain_id: int) -> None:
+    """Prevent deployment to networks not explicitly supported by this project."""
+    if chain_id not in SUPPORTED_CHAIN_IDS:
+        supported = ", ".join(
+            f"{name} ({supported_id})"
+            for supported_id, name in SUPPORTED_CHAIN_IDS.items()
+        )
+        raise RuntimeError(
+            f"Unsupported EVM chain ID {chain_id}. "
+            f"Supported networks: {supported}."
+        )
+
 
 def deploy() -> str:
     rpc_url = os.getenv("WEB3_RPC_URL", "http://localhost:8545")
@@ -30,6 +49,8 @@ def deploy() -> str:
         if attempt == 59:
             raise ConnectionError(f"Could not connect to the EVM RPC at {rpc_url}")
         time.sleep(1)
+
+    validate_chain_id(w3.eth.chain_id)
 
     version = "0.8.20"
     if version not in solcx.get_installed_solc_versions():
