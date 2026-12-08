@@ -73,3 +73,11 @@ This audit is based on the repository files and code inspected on the audit date
 - The n8n workflow is connected and has structural regression tests in CI.
 - Docker Compose now persists n8n data using a named volume.
 - The dashboard remains a prototype: headline values are static and its benchmark is synthetic, not live operational telemetry.
+
+
+## 7. Additional deployment and authentication checks
+
+- n8n's host port is bound to `127.0.0.1:5678` in Docker Compose so the editor/webhook is exposed only on the local machine by default. This is a development safeguard, not webhook authentication; do not publish the service or tunnel it to the internet without configuring authentication and HTTPS.
+- The GraphQL endpoint is mounted with Strawberry's default Django `AsyncGraphQLView`. Django's `AuthenticationMiddleware` populates `request.user` from the session, while SimpleJWT is configured for Django REST Framework endpoints. The inspected GraphQL view does not itself apply DRF's JWT authentication. Therefore the role checks in the GraphQL resolver are effective only when the Django request already has an authenticated user (for example, via a valid Django session); bearer-token JWT access to GraphQL has not been demonstrated and must not be claimed.
+- Current automated GraphQL tests cover anonymous and `AGENT_SERVICE` denial. They do not yet prove positive access for each permitted role or cross-governorate isolation.
+- Docker Compose runtime, service health, contract deployment, and actual n8n import/activation still require a local execution on a machine with Docker installed.
