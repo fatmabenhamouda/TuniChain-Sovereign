@@ -116,7 +116,7 @@ SimpleJWT bearer-token authentication is configured for Django REST Framework en
    ```bash
    cp .env.example .env
    ```
-   Set a real `GROQ_API_KEY`, or choose `AGENT_LLM_PROVIDER=ollama` and ensure the local Ollama model is available. Keep the PostgreSQL checkpoint URI and Anvil RPC aligned with where the API runs. The values in `.env.example` are for local development only: replace the Django secret and database password, and never reuse the sample Anvil private key on a public or funded network.
+   Set a real `GROQ_API_KEY`, or choose `AGENT_LLM_PROVIDER=ollama` and ensure the local Ollama model is available. Keep the PostgreSQL checkpoint URI and Anvil RPC aligned with where the API runs. Replace the Django secret and database password. `.env.example` includes Anvil's publicly documented first development account key so the local contract deployer can start without extra setup; it is intentionally public and must only be used with the local Anvil chain. Never use it on a public network or with real funds.
 
 2. **Build and launch all services (PostgreSQL, Redis, Anvil, contract deployment, Django API, n8n, and Streamlit):**
    ```bash
