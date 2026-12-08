@@ -93,7 +93,7 @@ tunisovereign_ds2_starter_template/
 
 ## gRPC security boundary
 
-Configure two independent values in your local `.env` file: `TELEMETRY_HMAC_SECRET` for telemetry packet signatures and `GRPC_AUDIT_API_TOKEN` for urgent audit calls. Never commit real values. Telemetry HMAC-SHA256 covers `node_code|governorate|metric_type|value(2 decimals)|iso_timestamp`; the simulator and server use the same canonical format. Missing secrets fail closed. The server validates signatures before writes, registered nodes, normalized governorates, supported metrics, finite values, moisture in the 0–100 range, non-negative flow, and ISO-8601 timestamps.
+Configure two independent values in your local `.env` file: `TELEMETRY_HMAC_SECRET` for telemetry packet signatures and `GRPC_AUDIT_API_TOKEN` for urgent audit calls. Never commit real values. Telemetry HMAC-SHA256 covers `node_code|governorate|metric_type|rounded value formatted with `.12g`|iso_timestamp`; the simulator and server use the same canonical format. Missing secrets fail closed. The server validates signatures before writes, registered nodes, normalized governorates, supported metrics, finite values, moisture in the 0–100 range, non-negative flow, and ISO-8601 timestamps.
 
 `TriggerUrgentAudit` requires gRPC metadata `authorization: Bearer <GRPC_AUDIT_API_TOKEN>`, verifies that the node exists, and rejects empty reasons. Docker Compose exposes gRPC only on host loopback (`127.0.0.1:50051`). The listener itself uses plaintext gRPC; do not expose it to untrusted networks. Configure TLS/mTLS before remote deployment.
 
@@ -105,7 +105,7 @@ Configure two independent values in your local `.env` file: `TELEMETRY_HMAC_SECR
    ```bash
    cp .env.example .env
    ```
-   Set a real `GROQ_API_KEY`, or choose `AGENT_LLM_PROVIDER=ollama` and ensure the local Ollama model is available. Keep the PostgreSQL checkpoint URI and Anvil RPC aligned with where the API runs. Add a separate high-entropy `GRPC_AUDIT_API_TOKEN` to your local `.env`; keep it different from `TELEMETRY_HMAC_SECRET`.
+   Set a real `GROQ_API_KEY`, or choose `AGENT_LLM_PROVIDER=ollama` and ensure the local Ollama model is available. Keep the PostgreSQL checkpoint URI and Anvil RPC aligned with where the API runs. Set a long random `GRPC_AUDIT_API_TOKEN` in your local `.env`; keep it different from `TELEMETRY_HMAC_SECRET`.
 
 2. **Build and launch all services (PostgreSQL, Redis, Anvil, contract deployment, Django API, n8n, and Streamlit):**
    ```bash
