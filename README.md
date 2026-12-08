@@ -104,6 +104,12 @@ The class diagram follows the Django domain models. The sequence diagram documen
 
 **Blockchain terminology:** the current implementation anchors a salted SHA-256 hash commitment and checks the quota condition in the Solidity contract. It does not implement a cryptographic zero-knowledge proof (ZKP).
 
+## gRPC authentication boundary
+
+The gRPC service requires `GRPC_INGESTION_HMAC_SECRET` to verify each telemetry packet's HMAC-SHA256 signature over the canonical fields `node_code|governorate|metric_type|value(2 decimals)|iso_timestamp`. The simulator reads the same secret from the environment. Missing configuration fails closed, and invalid signatures are rejected before database writes.
+
+`TriggerUrgentAudit` requires gRPC metadata `authorization: Bearer <GRPC_AUDIT_API_TOKEN>`, validates that the requested node exists, and rejects empty audit reasons. Use a separate high-entropy token. The Compose port is bound to host loopback (`127.0.0.1:50051`); do not expose this plaintext gRPC listener to an untrusted network. For remote deployment, configure TLS/mTLS and rotate credentials through a secret manager.
+
 ## Authentication boundary note
 
 SimpleJWT bearer-token authentication is configured for Django REST Framework endpoints. The current `/graphql/` route uses Strawberry's default Django view and therefore relies on Django session authentication; the REST JWT configuration is not automatically applied to that view. The GraphQL resolver enforces role-based data filtering only after Django has populated an authenticated `request.user`. Do not assume a REST bearer token authenticates GraphQL until an explicit JWT bridge and integration tests are added.
@@ -116,7 +122,7 @@ SimpleJWT bearer-token authentication is configured for Django REST Framework en
    ```bash
    cp .env.example .env
    ```
-   Set a real `GROQ_API_KEY`, or choose `AGENT_LLM_PROVIDER=ollama` and ensure the local Ollama model is available. Keep the PostgreSQL checkpoint URI and Anvil RPC aligned with where the API runs. Replace the Django secret and database password. `.env.example` includes Anvil's publicly documented first development account key so the local contract deployer can start without extra setup; it is intentionally public and must only be used with the local Anvil chain. Never use it on a public network or with real funds.
+   Set a real `GROQ_API_KEY`, or choose `AGENT_LLM_PROVIDER=ollama` and ensure the local Ollama model is available. Keep the PostgreSQL checkpoint URI and Anvil RPC aligned with where the API runs. Replace the Django secret and database password. Generate two independent high-entropy secrets for `GRPC_INGESTION_HMAC_SECRET` and `GRPC_AUDIT_API_TOKEN`; never reuse the example placeholders or commit real secrets. `.env.example` includes Anvil's publicly documented first development account key so the local contract deployer can start without extra setup; it is intentionally public and must only be used with the local Anvil chain. Never use it on a public network or with real funds.
 
 2. **Build and launch all services (PostgreSQL, Redis, Anvil, contract deployment, Django API, n8n, and Streamlit):**
    ```bash
@@ -128,7 +134,7 @@ SimpleJWT bearer-token authentication is configured for Django REST Framework en
    - **Streamlit Command Center:** `http://localhost:8501`
    - **Django API:** `http://localhost:8000`
    - **Foundry Anvil Local EVM RPC:** `http://localhost:8545` (`ChainID: 31337`)
-   - **n8n Boundary Workflow Editor:** `http://localhost:5678`
+   - **gRPC service:** `localhost:50051` (host loopback only; configure both gRPC secrets first)\n   - **n8n Boundary Workflow Editor:** `http://localhost:5678`
 
 4. **Run the agent endpoint:** authenticate to `/api/auth/login/`, then send a bearer token to `POST /api/v1/darja-intent/` with a registered `node_code` and telemetry values. Active cooperative members, national admins, and the agent service role can execute it. Provide `darja_input` text, or send `audio_base64` to transcribe with Groq Whisper before LLM intent extraction.
 
