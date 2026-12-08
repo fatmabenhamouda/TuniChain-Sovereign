@@ -18,7 +18,7 @@ import django
 
 django.setup()
 
-from tunisovereign_core.schema_graphql import Query, schema
+from tunisovereign_core.schema_graphql import Query, batch_load_executions, schema
 
 
 class GraphQLAuthorizationTests(unittest.IsolatedAsyncioTestCase):
@@ -89,6 +89,39 @@ class GraphQLAuthorizationTests(unittest.IsolatedAsyncioTestCase):
         )
         queryset.distinct.assert_called_once_with()
         self.assertEqual(result, [])
+
+
+class GraphQLRecentExecutionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_recent_executions_are_limited_to_ten_per_cooperative(self):
+        executions = [
+            SimpleNamespace(
+                coop_id="coop-1",
+                thread_id=f"thread-{index}",
+                trigger_source="DARJA_WEBHOOK",
+                final_recommendation=f"Recommendation {index}",
+                confidence_score=0.9,
+                zk_receipt=None,
+            )
+            for index in range(12)
+        ]
+        queryset = MagicMock()
+        queryset.select_related.return_value.order_by.return_value = executions
+
+        with patch(
+            "tunisovereign_core.schema_graphql.AgentLoopExecution.objects"
+        ) as manager:
+            manager.filter.return_value = queryset
+            result = await batch_load_executions(["coop-1"])
+
+        manager.filter.assert_called_once_with(coop_id__in=["coop-1"])
+        queryset.select_related.assert_called_once_with("zk_receipt")
+        queryset.select_related.return_value.order_by.assert_called_once_with("-created_at")
+        self.assertEqual(len(result), 1)
+        self.assertEqual(len(result[0]), 10)
+        self.assertEqual(
+            [execution.thread_id for execution in result[0]],
+            [f"thread-{index}" for index in range(10)],
+        )
 
 
 if __name__ == "__main__":
