@@ -128,6 +128,14 @@ The class diagram follows the Django domain models. The sequence diagram documen
 
 4. **Run the agent endpoint:** authenticate to `/api/auth/login/`, then send a bearer token to `POST /api/v1/darja-intent/` with a registered `node_code` and telemetry values. Active cooperative members, national admins, and the agent service role can execute it. Provide `darja_input` text, or send `audio_base64` to transcribe with Groq Whisper before LLM intent extraction.
 
+5. **Import the n8n boundary workflow:** open n8n at `http://localhost:5678`, choose **Import from File**, and select `workflows/tunisovereign_n8n_boundary_workflow.json`. Activate the imported workflow. Its production webhook URL is `http://localhost:5678/webhook/tunisovereign-boundary-event` (use `http://localhost:5678/webhook-test/tunisovereign-boundary-event` while testing in the editor).
+
+   Send a JSON POST body such as:
+   ```json
+   { "severity": "CRITICAL", "event_id": "demo-001", "tx_hash": "0x..." }
+   ```
+   The workflow branches on `body.severity` and returns an HTTP 202 acknowledgement for CRITICAL events or HTTP 200 for other events. This is an event-intake and acknowledgement boundary only: it does not yet send email/SMS, fetch weather, or receive automatic outbound events from Django. The Django code currently has no external-context endpoint or outbound n8n webhook integration.
+
 ### Option B: Local Python Virtual Environment (Step-by-Step Verification)
 
 1. **Use Python 3.12 or newer (Python 3.13 is the tested Docker/CI target), then create and activate a virtual environment:**
