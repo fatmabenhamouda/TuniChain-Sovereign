@@ -18,6 +18,7 @@ sys.path.insert(0, str(REPOSITORY_ROOT / "grpc_service"))
 import tunisovereign_pb2 as pb2
 from server import TelemetryIngestServicer
 from tunisovereign_core.models import CooperativeUnit, ResourceNodePlot, StakeholderUser, TelemetryReading
+from simulator.tunisian_simulator import generate_telemetry_batch
 
 
 class _Abort(Exception):
@@ -92,6 +93,23 @@ class GrpcTelemetryIngestionTests(TestCase):
                 hashlib.sha256,
             ).hexdigest()
         return pb2.TelemetryPacket(**fields)
+
+    def test_simulator_signature_matches_server_canonicalization(self):
+        generated = generate_telemetry_batch(hours=1, secret_key="grpc-test-secret")
+        sample = generated[0]
+        packet = pb2.TelemetryPacket(
+            node_code=sample["node_code"],
+            governorate=sample["governorate"],
+            metric_type=sample["metric_type"],
+            value=sample["moisture_pct"],
+            iso_timestamp=sample["iso_timestamp"],
+            signature_hmac=sample["signature_hmac"],
+        )
+
+        self.assertEqual(
+            self.servicer.packet_signature(packet, "grpc-test-secret"),
+            sample["signature_hmac"],
+        )
 
     def test_valid_packet_is_persisted(self):
         ack = self.servicer.StreamTelemetry(
