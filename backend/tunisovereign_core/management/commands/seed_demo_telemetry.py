@@ -1,3 +1,5 @@
+"""Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)"""
+
 from django.core.management.base import BaseCommand
 
 from tunisovereign_core.models import (
