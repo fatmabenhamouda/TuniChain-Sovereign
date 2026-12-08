@@ -95,3 +95,17 @@ jobs:
 
       - name: Compile Python source files
         run: python -m compileall -q agent backend mcp_server contracts grpc_service dashboard simulator workflows
+
+  solidity-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      - name: Run smart contract unit tests
+        run: forge test --root contracts -vv
