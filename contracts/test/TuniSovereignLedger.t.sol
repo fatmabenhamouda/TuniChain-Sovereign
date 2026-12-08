@@ -62,10 +62,8 @@ contract TuniSovereignLedgerTest {
         );
 
         require(!success, "quota breach should revert");
-        require(
-            ledger.settlementHashes().length == 0,
-            "rejected settlement must not be stored"
-        );
+        (,,,,, uint256 timestamp, ) = ledger.settlements(commitment);
+        require(timestamp == 0, "rejected settlement must not be stored");
     }
 
     function testRejectsDuplicateCommitment() public {
@@ -91,9 +89,10 @@ contract TuniSovereignLedgerTest {
         );
 
         require(!success, "duplicate commitment should revert");
+        (,, string memory storedThreadId, , , , ) = ledger.settlements(commitment);
         require(
-            ledger.settlementHashes().length == 1,
-            "duplicate settlement must not be appended"
+            keccak256(bytes(storedThreadId)) == keccak256(bytes("thread-first")),
+            "duplicate attempt must not overwrite the original settlement"
         );
     }
 }
