@@ -13,6 +13,7 @@ import grpc
 from django.test import TestCase
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPOSITORY_ROOT))
 sys.path.insert(0, str(REPOSITORY_ROOT / "grpc_service"))
 
 import tunisovereign_pb2 as pb2
