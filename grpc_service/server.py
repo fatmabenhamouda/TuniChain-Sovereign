@@ -2,6 +2,7 @@ import os
 import sys
 import hashlib
 import hmac
+import math
 from datetime import timedelta
 from concurrent import futures
 from pathlib import Path
@@ -27,6 +28,22 @@ from tunisovereign_core.models import ResourceNodePlot, TelemetryReading
 
 
 class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
+
+    @staticmethod
+    def _metadata_value(context, key):
+        for item in context.invocation_metadata() or ():
+            if item.key.lower() == key.lower():
+                return item.value
+        return None
+
+    def _require_audit_token(self, context):
+        expected = os.environ.get("GRPC_AUDIT_API_TOKEN", "")
+        authorization = self._metadata_value(context, "authorization") or ""
+        parts = authorization.split(None, 1)
+        valid_scheme = len(parts) == 2 and parts[0].casefold() == "bearer"
+        supplied = parts[1].strip() if valid_scheme else ""
+        if not expected or not supplied or not valid_scheme or not hmac.compare_digest(supplied, expected):
+            context.abort(grpc.StatusCode.UNAUTHENTICATED, "A valid gRPC audit bearer token is required")
 
     @staticmethod
     def packet_signature(packet, secret):
@@ -62,6 +79,18 @@ class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
                     grpc.StatusCode.INVALID_ARGUMENT,
                     f"Unsupported metric type: {packet.metric_type}",
                 )
+
+            if not math.isfinite(packet.value):
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Telemetry value must be a finite number")
+            if packet.metric_type == "MOISTURE" and not 0.0 <= packet.value <= 100.0:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Moisture must be between 0 and 100 percent")
+            if packet.metric_type == "FLOW" and packet.value < 0.0:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Flow must not be negative")
+
+            packet_governorate = packet.governorate.replace("_", " ").strip().casefold()
+            node_governorate = node.coop.governorate.replace("_", " ").strip().casefold()
+            if packet_governorate != node_governorate:
+                context.abort(grpc.StatusCode.PERMISSION_DENIED, "Packet governorate does not match node")
 
             timestamp = parse_datetime(packet.iso_timestamp) if packet.iso_timestamp else None
             if timestamp is None:
@@ -125,6 +154,12 @@ class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
         )
 
     def TriggerUrgentAudit(self, request, context):
+        self._require_audit_token(context)
+        if not ResourceNodePlot.objects.filter(node_code=request.node_code).exists():
+            context.abort(grpc.StatusCode.NOT_FOUND, f"Unknown telemetry node: {request.node_code}")
+        if not request.reason.strip():
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Audit reason must not be empty")
+
         thread_id = f"grpc-urgent-{request.node_code}"
 
         res = run_sovereign_agent_loop({
@@ -149,6 +184,11 @@ class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
 
 
 def serve(port: int = 50051):
+    if not os.environ.get("TELEMETRY_HMAC_SECRET"):
+        raise RuntimeError("TELEMETRY_HMAC_SECRET must be configured")
+    if not os.environ.get("GRPC_AUDIT_API_TOKEN"):
+        raise RuntimeError("GRPC_AUDIT_API_TOKEN must be configured")
+
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=8))
 
     pb2_grpc.add_TelemetryIngestServiceServicer_to_server(
