@@ -8,6 +8,7 @@ Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2)
 import hashlib
 import hmac
 import math
+import os
 import random
 from datetime import datetime, timezone
 
@@ -21,7 +22,10 @@ GOVERNORATE_NODES = [
 ]
 
 
-def generate_telemetry_batch(hours: int = 24, inject_anomaly_at_hour: int = 14, secret_key: str = "tunisovereign-hmac") -> list:
+def generate_telemetry_batch(hours: int = 24, inject_anomaly_at_hour: int = 14, secret_key: str | None = None) -> list:
+    secret_key = secret_key or os.environ.get("GRPC_INGESTION_HMAC_SECRET")
+    if not secret_key:
+        raise RuntimeError("Set GRPC_INGESTION_HMAC_SECRET before generating signed telemetry")
     rng = random.Random(42)
     packets = []
     for h in range(hours):
