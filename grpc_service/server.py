@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import math
 import os
 import sys
 from concurrent import futures
@@ -91,6 +92,30 @@ class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
                 context.abort(
                     grpc.StatusCode.INVALID_ARGUMENT,
                     f"Unsupported metric type: {packet.metric_type}",
+                )
+
+            if not math.isfinite(packet.value):
+                context.abort(
+                    grpc.StatusCode.INVALID_ARGUMENT,
+                    "Telemetry value must be a finite number",
+                )
+            if packet.metric_type == "MOISTURE" and not 0.0 <= packet.value <= 100.0:
+                context.abort(
+                    grpc.StatusCode.INVALID_ARGUMENT,
+                    "Moisture must be between 0 and 100 percent",
+                )
+            if packet.metric_type == "FLOW" and packet.value < 0.0:
+                context.abort(
+                    grpc.StatusCode.INVALID_ARGUMENT,
+                    "Flow must not be negative",
+                )
+
+            normalized_packet_governorate = packet.governorate.replace("_", " ").strip().casefold()
+            normalized_node_governorate = node.coop.governorate.replace("_", " ").strip().casefold()
+            if normalized_packet_governorate != normalized_node_governorate:
+                context.abort(
+                    grpc.StatusCode.PERMISSION_DENIED,
+                    "Packet governorate does not match the registered node",
                 )
 
             timestamp = parse_datetime(packet.iso_timestamp) if packet.iso_timestamp else None
