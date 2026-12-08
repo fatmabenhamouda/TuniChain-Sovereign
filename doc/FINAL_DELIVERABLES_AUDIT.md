@@ -119,3 +119,28 @@ This audit is based on the repository files and code inspected on the audit date
 - The same workflow completed Docker Compose static configuration validation, `.dockerignore` secret-exclusion assertions, Django `manage.py check`, and Python `compileall` successfully.
 - Run #76 completed successfully on the audit-document update commit `b72f4fd`.
 - These are automated CI checks. They do not represent a real Docker Compose startup or live database, n8n, API, dashboard, or EVM transaction integration test.
+
+
+## 13. Expanded automated validation (2026-12-08)
+
+- GitHub Actions run **#98** completed successfully on commit `d5094a0`.
+- The database-independent Python suite reported **114 passed, 4 subtests passed**.
+- The database-backed Django/gRPC suite reported **6 tests passed** against a temporary PostgreSQL 16 service. Coverage includes valid telemetry persistence, invalid node/metric/timestamp rejection, low-moisture agent triggering, and the urgent-audit response.
+- The REST webhook suite now covers both rejection paths and a successful National Admin request, including the creation of three telemetry readings and an agent execution.
+- GraphQL tests cover anonymous/role-based access, cooperative scoping, the ten-execution response limit, and the standalone demo schema queries.
+- The Foundry suite compiled the Solidity contract with Solidity 0.8.20 and reported **3 passed, 0 failed**. It checks settlement storage, verifier-address recording, quota-breach rejection, and duplicate-commitment rejection.
+- The same CI run passed Docker Compose static configuration validation, `.dockerignore` secret-exclusion checks, Django `manage.py check`, and Python `compileall`.
+- The workflow now runs a PostgreSQL-backed Django test step and a separate Foundry smart-contract test job.
+
+## 14. Runtime and security checks still outstanding
+
+Passing CI does not mean every runtime integration has been demonstrated. The following limitations remain:
+
+- **Docker Compose:** CI runs `docker compose config --quiet`, which validates configuration syntax and variable interpolation. It does not start the complete stack or verify live health and connectivity between PostgreSQL, Redis, Anvil, Django, Streamlit, contract deployment, and n8n.
+- **gRPC transport/security:** the six tests call the gRPC servicer directly; they do not test a live TCP gRPC server. In the inspected `grpc_service/server.py`, the packet's `signature_hmac` is not validated, and `TriggerUrgentAudit` has no caller authentication. Do not expose this service to untrusted networks until authentication and message-integrity checks are implemented and tested.
+- **EVM integration:** Foundry tests execute the contract in its local test EVM. The Python Web3 client test uses a fake Web3 provider. A real Anvil deployment followed by a Python-client transaction has not yet been tested end to end.
+- **Smart-contract authorization:** `anchorZKSettlement` still accepts calls from any wallet. The contract records `msg.sender`, but does not enforce an authorized verifier allowlist. This trust-model change remains deliberately unimplemented pending an explicit authorization decision.
+- **n8n:** workflow structure is tested, but manual import/activation and a real Django-to-n8n event delivery are not yet validated.
+- **Dashboard:** the documented prototype/live-data gaps in section 1 remain; CI does not turn the static headline metrics or synthetic benchmark into live operational data.
+
+**Conclusion:** the automated Python, database-backed gRPC-servicer, configuration, compilation, and Solidity unit-test suites pass on run #98. Full deployment/runtime acceptance and the listed security boundaries remain separate tasks and must not be described as completed.
