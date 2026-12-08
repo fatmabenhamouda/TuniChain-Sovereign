@@ -5,7 +5,7 @@
 > **Target Audience:** 3rd Year Licence in Business Intelligence (`3-BI`) & Business Information Systems (`3-BIS`)  
 > **Institution:** Higher Institute of Management of Tunis (**ISG Tunis**) — University of Tunis  
 > **Prepared by:** Chaouki Bayoudhi  
-> **Core Stack:** Python 3.11+ · Django 6 · DRF · Strawberry GraphQL · gRPC (`proto3`) · IsolationForest · FastMCP · LangGraph · Solidity (`Foundry Anvil`) · Web3.py · n8n · Streamlit
+> **Core Stack:** Python 3.12+ (CI/Docker: 3.13) · Django 6 · DRF · Strawberry GraphQL · gRPC (`proto3`) · IsolationForest · FastMCP · LangGraph · Solidity (`Foundry Anvil`) · Web3.py · n8n · Streamlit
 
 ## 📅 Key Academic Dates (DS2 2026–2027)
 
@@ -85,7 +85,7 @@ tunisovereign_ds2_starter_template/
 ├── dashboard/
 │   └── streamlit_command_center.py        # Interactive Streamlit + Plotly Command-Center Dashboard
 ├── docker-compose.yml                     # Postgres, Redis, Anvil, deployer, Django API, n8n, UI
-├── Dockerfile                             # Python 3.11 container image definition
+├── Dockerfile                             # Python 3.13 container image definition
 ├── requirements.txt                       # Python dependencies anchored on Django >= 6.0
 ├── .env.example                           # Environment template for Django, Postgres, Groq/Ollama & Web3
 └── LICENSE                                # MIT License
@@ -112,7 +112,7 @@ The class diagram follows the Django domain models. The sequence diagram documen
    ```bash
    cp .env.example .env
    ```
-   Set a real `GROQ_API_KEY`, or choose `AGENT_LLM_PROVIDER=ollama` and ensure the local Ollama model is available. Keep the PostgreSQL checkpoint URI and Anvil RPC aligned with where the API runs.
+   Set a real `GROQ_API_KEY`, or choose `AGENT_LLM_PROVIDER=ollama` and ensure the local Ollama model is available. Keep the PostgreSQL checkpoint URI and Anvil RPC aligned with where the API runs. The values in `.env.example` are for local development only: replace the Django secret and database password, and never reuse the sample Anvil private key on a public or funded network.
 
 2. **Build and launch all services (PostgreSQL, Redis, Anvil, contract deployment, Django API, n8n, and Streamlit):**
    ```bash
@@ -130,7 +130,7 @@ The class diagram follows the Django domain models. The sequence diagram documen
 
 ### Option B: Local Python Virtual Environment (Step-by-Step Verification)
 
-1. **Create and activate a virtual environment:**
+1. **Use Python 3.12 or newer (Python 3.13 is the tested Docker/CI target), then create and activate a virtual environment:**
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
