@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -85,6 +86,61 @@ class DarjaWebhookValidationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 503)
         self.assertIn("transcription unavailable", response.data["detail"])
+
+
+    def test_national_admin_success_persists_telemetry_and_execution(self):
+        node = SimpleNamespace(
+            coop_id="coop-real",
+            coop=SimpleNamespace(pk="coop-real"),
+        )
+        agent_state = {
+            "parsed_intent": {"intent": "routine"},
+            "anomaly_report": {},
+            "zk_receipt": {},
+            "skills_trace": [],
+            "final_explanation": "Settlement processed",
+        }
+        execution = SimpleNamespace(pk=123)
+
+        with (
+            patch("tunisovereign_core.api_rest.ResourceNodePlot.objects") as node_manager,
+            patch("tunisovereign_core.api_rest.TelemetryReading.objects") as telemetry_manager,
+            patch("tunisovereign_core.api_rest.AgentLoopExecution.objects") as execution_manager,
+            patch(
+                "tunisovereign_core.api_rest.run_sovereign_agent_loop",
+                return_value=agent_state,
+            ) as run_agent,
+            patch(
+                "tunisovereign_core.api_rest._recent_node_telemetry",
+                return_value=[],
+            ),
+            patch(
+                "tunisovereign_core.api_rest.transaction.atomic",
+                return_value=nullcontext(),
+            ),
+        ):
+            node_manager.select_related.return_value.filter.return_value.first.return_value = node
+            execution_manager.create.return_value = execution
+
+            response = self.post(
+                {
+                    "node_code": "NODE-1",
+                    "darja_input": "El ma behi",
+                    "moisture_pct": 42,
+                    "temp_c": 29,
+                    "flow_l_min": 10,
+                },
+                self.user,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["persisted_execution_id"], 123)
+        telemetry_manager.bulk_create.assert_called_once()
+        readings = telemetry_manager.bulk_create.call_args.args[0]
+        self.assertEqual(len(readings), 3)
+        execution_manager.create.assert_called_once()
+        run_agent.assert_called_once()
+
 
     @patch("tunisovereign_core.api_rest.ResourceNodePlot.objects")
     def test_unknown_node_is_rejected(self, manager):
