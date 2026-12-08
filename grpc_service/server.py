@@ -48,7 +48,7 @@ class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
     @staticmethod
     def packet_signature(packet, secret):
         message = "|".join((packet.node_code, packet.governorate, packet.metric_type,
-                            format(packet.value, ".2f"), packet.iso_timestamp))
+                            format(packet.value, ".12g"), packet.iso_timestamp))
         return hmac.new(secret.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
 
     def StreamTelemetry(self, request_iterator, context):
