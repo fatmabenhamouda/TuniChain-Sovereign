@@ -137,16 +137,16 @@ This audit is based on the repository files and code inspected on the audit date
 Passing CI does not mean every runtime integration has been demonstrated. The following limitations remain:
 
 - **Docker Compose:** CI runs `docker compose config --quiet`, which validates configuration syntax and variable interpolation. It does not start the complete stack or verify live health and connectivity between PostgreSQL, Redis, Anvil, Django, Streamlit, contract deployment, and n8n.
-- **gRPC transport/security:** the six tests call the gRPC servicer directly; they do not test a live TCP gRPC server. In the inspected `grpc_service/server.py`, the packet's `signature_hmac` is not validated, and `TriggerUrgentAudit` has no caller authentication. Do not expose this service to untrusted networks until authentication and message-integrity checks are implemented and tested.
+- **gRPC transport/security:** the 13 database-backed tests call the gRPC servicer directly; they verify HMAC validation, bearer-token authentication, input validation, node lookup, governorate matching, persistence, and the agent trigger. They do not test a live TCP gRPC server or TLS/mTLS handshake. The service is bound to loopback on the host for local development; production still requires TLS/mTLS, credential rotation, and operational secret management.
 - **EVM integration:** Foundry tests execute the contract in its local test EVM. The Python Web3 client test uses a fake Web3 provider. A real Anvil deployment followed by a Python-client transaction has not yet been tested end to end.
 - **Smart-contract authorization:** `anchorZKSettlement` still accepts calls from any wallet. The contract records `msg.sender`, but does not enforce an authorized verifier allowlist. This trust-model change remains deliberately unimplemented pending an explicit authorization decision.
 - **n8n:** workflow structure is tested, but manual import/activation and a real Django-to-n8n event delivery are not yet validated.
 - **Dashboard:** the documented prototype/live-data gaps in section 1 remain; CI does not turn the static headline metrics or synthetic benchmark into live operational data.
 
-**Conclusion:** the automated Python, database-backed gRPC-servicer, configuration, compilation, and Solidity unit-test suites pass on run #98. Full deployment/runtime acceptance and the listed security boundaries remain separate tasks and must not be described as completed.
+**Conclusion:** run #109 confirms the automated Python, PostgreSQL-backed gRPC-servicer, configuration, compilation, and Solidity unit-test suites pass. Full deployment/runtime acceptance and the listed security boundaries remain separate tasks and must not be described as completed.
 
 
-## 15. gRPC security hardening (in progress pending CI)
+## 15. gRPC security hardening (validated by CI run #109)
 
 The gRPC service now has explicit application-layer checks:
 
@@ -156,5 +156,7 @@ The gRPC service now has explicit application-layer checks:
 - The simulator no longer uses a hard-coded fallback HMAC secret. It requires `GRPC_INGESTION_HMAC_SECRET` from the environment.
 - Docker Compose now defines a gRPC service and binds host port 50051 to `127.0.0.1`, not all host interfaces.
 - `.env.example` documents two separate secrets. Replace the placeholders with independently generated high-entropy values before running the stack.
+
+**CI validation (2026-12-08):** GitHub Actions run **#109** completed successfully on commit `37ab5e2`. The PostgreSQL-backed gRPC suite reports **13 tests passed**; the database-independent Python suite reports **114 passed, 4 subtests passed**; the Foundry suite also passed (**3 tests**). Docker Compose static validation, `.dockerignore` secret checks, Django configuration checks, and Python compilation passed.
 
 **Remaining transport limitation:** the service still uses an insecure gRPC server channel inside its container. The host port is loopback-only for local development. Do not expose it remotely; production deployment still requires TLS/mTLS, credential rotation, and operational secret management. The tests exercise servicer-level authentication and HMAC checks, not a live network handshake.
