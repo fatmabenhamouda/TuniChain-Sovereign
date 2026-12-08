@@ -177,6 +177,22 @@ class GrpcTelemetryIngestionTests(TestCase):
             grpc.StatusCode.UNAUTHENTICATED,
         )
 
+    @patch(
+        "server.run_sovereign_agent_loop",
+        return_value={"zk_receipt": {"tx_hash": "0x" + "b" * 64}},
+    )
+    def test_urgent_audit_accepts_case_insensitive_bearer_scheme(self, run_agent):
+        response = self.servicer.TriggerUrgentAudit(
+            pb2.AuditRequest(
+                node_code=self.node.node_code,
+                reason="Controle de fuite",
+            ),
+            _Context((("authorization", "bearer ci-grpc-audit-token"),)),
+        )
+
+        self.assertEqual(response.tx_hash, "0x" + "b" * 64)
+        run_agent.assert_called_once()
+
     def test_urgent_audit_rejects_token_without_bearer_scheme(self):
         with self.assertRaises(_Abort) as raised:
             self.servicer.TriggerUrgentAudit(
