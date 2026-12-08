@@ -91,6 +91,12 @@ tunisovereign_ds2_starter_template/
 └── LICENSE                                # MIT License
 ```
 
+## gRPC security boundary
+
+Configure two independent values in your local `.env` file: `TELEMETRY_HMAC_SECRET` for telemetry packet signatures and `GRPC_AUDIT_API_TOKEN` for urgent audit calls. Never commit real values. Telemetry HMAC-SHA256 covers `node_code|governorate|metric_type|value(2 decimals)|iso_timestamp`; the simulator and server use the same canonical format. Missing secrets fail closed. The server validates signatures before writes, registered nodes, normalized governorates, supported metrics, finite values, moisture in the 0–100 range, non-negative flow, and ISO-8601 timestamps.
+
+`TriggerUrgentAudit` requires gRPC metadata `authorization: Bearer <GRPC_AUDIT_API_TOKEN>`, verifies that the node exists, and rejects empty reasons. Docker Compose exposes gRPC only on host loopback (`127.0.0.1:50051`). The listener itself uses plaintext gRPC; do not expose it to untrusted networks. Configure TLS/mTLS before remote deployment.
+
 ## 🚀 Quickstart Guide
 
 ### Option A: Containerized Stack with Docker Compose
@@ -99,7 +105,7 @@ tunisovereign_ds2_starter_template/
    ```bash
    cp .env.example .env
    ```
-   Set a real `GROQ_API_KEY`, or choose `AGENT_LLM_PROVIDER=ollama` and ensure the local Ollama model is available. Keep the PostgreSQL checkpoint URI and Anvil RPC aligned with where the API runs.
+   Set a real `GROQ_API_KEY`, or choose `AGENT_LLM_PROVIDER=ollama` and ensure the local Ollama model is available. Keep the PostgreSQL checkpoint URI and Anvil RPC aligned with where the API runs. Add a separate high-entropy `GRPC_AUDIT_API_TOKEN` to your local `.env`; keep it different from `TELEMETRY_HMAC_SECRET`.
 
 2. **Build and launch all services (PostgreSQL, Redis, Anvil, contract deployment, Django API, n8n, and Streamlit):**
    ```bash
@@ -111,6 +117,7 @@ tunisovereign_ds2_starter_template/
    - **Streamlit Command Center:** `http://localhost:8501`
    - **Django API:** `http://localhost:8000`
    - **Foundry Anvil Local EVM RPC:** `http://localhost:8545` (`ChainID: 31337`)
+   - **gRPC telemetry:** `localhost:50051` (host loopback only; configure both gRPC secrets first)
    - **n8n Boundary Workflow Editor:** `http://localhost:5678`
 
 4. **Run the agent endpoint:** authenticate to `/api/auth/login/`, then send a bearer token to `POST /api/v1/darja-intent/` with a registered `node_code` and telemetry values. Active cooperative members, national admins, and the agent service role can execute it. Provide `darja_input` text, or send `audio_base64` to transcribe with Groq Whisper before LLM intent extraction.
