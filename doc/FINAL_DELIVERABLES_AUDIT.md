@@ -28,17 +28,18 @@ Status: **Partial implementation / demonstrable prototype**, not yet the full li
 
 File: `workflows/tunisovereign_n8n_boundary_workflow.json`
 
-Present:
-- Six node definitions: schedule trigger, Open-Meteo HTTP request, Django HTTP request, webhook trigger, severity IF node, and a final NoOp node.
+Corrected:
+- Replaced disconnected nodes with a connected POST webhook → severity IF gate → two response branches.
+- Critical events receive HTTP 202; other events receive HTTP 200.
+- Removed the unsupported localhost Django request and placeholder NoOp node.
+- Added structural tests in `workflows/test_n8n_boundary_workflow.py` and included them in CI.
+- Added persistent named storage for the n8n instance in Docker Compose.
 
-Blocking gaps:
-- The JSON has an empty `connections` object, so the nodes are not wired into an executable workflow.
-- The final alert node is a NoOp: no email, SMS, messaging or other alert is sent.
-- The Django HTTP request points to `http://localhost:8000/api/v1/external-context/`; this endpoint was not found in the inspected Django REST API code, and `localhost` from the n8n container points to the n8n container itself, not the Django API container.
-- The webhook path is not connected to a demonstrated Django outbound webhook or a working notification path.
-- No authentication credential is configured for the Django request.
+Remaining limitation:
+- This is a functional event-intake and acknowledgement workflow, not an outbound alerting integration. It does not send email/SMS or receive automatic events from Django. Django currently has no outbound n8n webhook integration.
+- Workflow must be imported manually through the n8n editor and activated. The webhook test/production URLs differ.
 
-Status: **Workflow skeleton only; not ready for a live demonstration.** Do not present it as a functioning integration until its endpoints, credentials and node connections are implemented and tested.
+Status: **Importable and structurally tested; end-to-end Django-to-n8n integration and external notifications remain unimplemented.**
 
 ## 3. Demonstration video
 
@@ -64,3 +65,11 @@ Status: **Missing from repository.** Prepare both formats and include the UML di
 ## Scope note
 
 This audit is based on the repository files and code inspected on the audit date. A file absent from the repository may exist on a teammate's computer; confirm before packaging, but do not assume it has been submitted.
+
+
+## 6. Latest follow-up changes
+
+- GraphQL execution history is now capped at ten records per cooperative to match the field's “recent” meaning and avoid unbounded response growth.
+- The n8n workflow is connected and has structural regression tests in CI.
+- Docker Compose now persists n8n data using a named volume.
+- The dashboard remains a prototype: headline values are static and its benchmark is synthetic, not live operational telemetry.
