@@ -82,7 +82,8 @@ This audit is based on the repository files and code inspected on the audit date
 
 ## 8. Continuous integration status
 
-- Commit `b41b087` passed the existing database-independent Python test suite, including the REST permission regression tests.
-- Commit `33519bb` extends CI with Django's `manage.py check` and Python `compileall` checks.
-- The extended CI run was queued when this audit update was prepared; its result must be checked before describing the new checks as passing.
+- Commit `b41b087` passed the database-independent Python test suite, including the REST permission regression tests.
+- Commit `33519bb` added Django's `manage.py check` and Python `compileall` to CI.
+- The extended CI run #64 completed successfully. The subsequent run #65 also completed successfully on commit `16d1cc6`.
+- Run #65 confirms successful dependency installation, the database-independent Python tests (including REST permissions, GraphQL access, ML, MCP, contract-client and n8n structural tests), Django configuration checks, and Python source compilation.
 - These CI checks do not replace Docker Compose startup, PostgreSQL/Redis connectivity, contract deployment, or end-to-end API/dashboard testing.
