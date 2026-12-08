@@ -91,6 +91,19 @@ tunisovereign_ds2_starter_template/
 └── LICENSE                                # MIT License
 ```
 
+## 📐 Architecture documentation
+
+The repository includes editable Mermaid diagrams and the comparison matrices used to justify the architecture:
+
+- [Domain class diagram](doc/diagrams/class-diagram.mmd)
+- [End-to-end agent sequence diagram](doc/diagrams/sequence-diagram.mmd)
+- [Protocol and agent comparison matrices](doc/diagrams/comparison-matrices.md)
+- [Generated Django model diagram](doc/diagrams/models-generated.png)
+
+The class diagram follows the Django domain models. The sequence diagram documents the authenticated Darja-intent workflow from request validation through LangGraph, MCP policy checks, anomaly analysis and optional on-chain settlement.
+
+**Blockchain terminology:** the current implementation anchors a salted SHA-256 hash commitment and checks the quota condition in the Solidity contract. It does not implement a cryptographic zero-knowledge proof (ZKP).
+
 ## 🚀 Quickstart Guide
 
 ### Option A: Containerized Stack with Docker Compose
