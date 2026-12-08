@@ -2,6 +2,8 @@
 Tunisian Governorate Telemetry & Anomaly Stream Simulator
 Generates diurnal/seasonal telemetry across Kasserine, Sidi Bouzid, Gafsa, Kairouan, and Tozeur,
 injects controlled stress anomalies, and triggers the TuniSovereign-AI pipeline.
+
+Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)
 """
 import hashlib
 import hmac
