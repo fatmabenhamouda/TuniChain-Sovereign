@@ -3,6 +3,8 @@
 Each call starts the local MCP server over stdio, performs a protocol-level
 tool call, and closes the session cleanly. No direct Python function imports
 are used for MCP tools in the agent workflow.
+
+Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)
 """
 
 import asyncio
