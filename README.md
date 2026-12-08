@@ -47,7 +47,7 @@
                                                        Web3.py + Salted SHA-256 Witness
                                                                         v
 +---------------------------------------------------------------------------------------------------+
-|              LAYER 5: ZERO-KNOWLEDGE PRIVACY COMMITMENTS & SOLIDITY SMART CONTRACT                |
+|              LAYER 5: SALTED HASH COMMITMENTS & SOLIDITY SMART CONTRACT                |
 |  TuniSovereignLedger.sol on Local Foundry Anvil (Port 8545, ChainID 31337) or Polygon Amoy        |
 |  Verifies: approved_units <= max_quota on-chain without exposing private citizen/plot coordinates |
 +---------------------------------------------------------------------------------------------------+
@@ -209,7 +209,7 @@ Every student group (4 students) implements the unified 6-layer **Django 6** arc
 | **2** | **Django 6 Core, Custom JWT RBAC & Multi-Protocol API Layer** (DRF REST + Strawberry GraphQL `DataLoader` + `gRPC` `proto3`) | **4.00** |
 | **3** | **ML Anomaly Detection & Forecasting Engine** (`IsolationForest` + Z-Score/Forecasting + Precision/Recall/F1 Benchmark) | **2.50** |
 | **4** | **Stateful `LangGraph` Loop, Custom `FastMCP` Server & 3 Modular Agent Skills** | **3.00** |
-| **5** | **Blockchain Smart Contract (`TuniSovereignLedger.sol`) & Zero-Knowledge Privacy Layer** | **1.50** |
+| **5** | **Blockchain Smart Contract (`TuniSovereignLedger.sol`) & Salted Hash Commitment Layer** | **1.50** |
 | **6** | **Programmatic Dashboard, Real-Time Streaming, `n8n` Boundary Automation & Docker Reproducibility** | **1.50** |
 | **7** | **Individual Oral Defense, Live Code Walkthrough & Q&A Mastery** | **5.00** |
 | **Total** | **DS2 Capstone Total Score** | **20.00** |
