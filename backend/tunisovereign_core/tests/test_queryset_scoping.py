@@ -50,11 +50,12 @@ class CooperativeQuerysetScopingTests(unittest.TestCase):
         expected = object()
         manager.filter.return_value.distinct.return_value = expected
 
-        result = make_view(CooperativeUnitViewSet, "COOP_MEMBER").get_queryset()
+        view = make_view(CooperativeUnitViewSet, "COOP_MEMBER")
+        result = view.get_queryset()
 
         self.assertIs(result, expected)
         manager.filter.assert_called_once_with(
-            memberships__user=manager.filter.call_args.kwargs["memberships__user"],
+            memberships__user=view.request.user,
             memberships__is_active=True,
         )
         manager.filter.return_value.distinct.assert_called_once_with()
@@ -87,13 +88,23 @@ class RelatedResourceQuerysetScopingTests(unittest.TestCase):
         with patch(model_path) as manager:
             base_queryset = manager.select_related.return_value
             expected = object()
+            view = make_view(viewset_class, role, "Sfax")
             base_queryset.filter.return_value = expected
+            if role == "COOP_MEMBER":
+                base_queryset.filter.return_value.distinct.return_value = expected
 
-            result = make_view(viewset_class, role, "Sfax").get_queryset()
+            result = view.get_queryset()
 
             self.assertIs(result, expected)
             manager.select_related.assert_called_once()
-            base_queryset.filter.assert_called_once_with(**expected_filter)
+            base_queryset.filter.assert_called_once_with(
+                **{
+                    key: view.request.user if value is unittest.mock.ANY else value
+                    for key, value in expected_filter.items()
+                }
+            )
+            if role == "COOP_MEMBER":
+                base_queryset.filter.return_value.distinct.assert_called_once_with()
 
     def test_member_telemetry_is_limited_to_active_membership(self):
         self._assert_scoped_queryset(
