@@ -1,6 +1,8 @@
-
 classDiagram
+    direction TB
+
     class StakeholderUser {
+        +id
         +username
         +email
         +role
@@ -20,12 +22,14 @@ classDiagram
     }
 
     class CooperativeMembership {
+        +id
         +role
         +joined_at
         +is_active
     }
 
     class ResourceNodePlot {
+        +id
         +node_code
         +crop_or_sector_type
         +allocated_share_pct
@@ -33,6 +37,7 @@ classDiagram
     }
 
     class TelemetryReading {
+        +id
         +timestamp
         +metric_type
         +value
@@ -40,14 +45,17 @@ classDiagram
     }
 
     class AnomalyAndForecastEvent {
+        +id
         +detected_at
         +anomaly_type
         +severity
         +isolation_forest_score
         +forecasted_deficit_24h
+        +forecast_next_json
     }
 
     class AgentLoopExecution {
+        +id
         +thread_id
         +trigger_source
         +darja_transcript
@@ -60,6 +68,7 @@ classDiagram
     }
 
     class OnChainZKReceipt {
+        +id
         +zk_commitment_hash
         +public_inputs_json
         +tx_hash
