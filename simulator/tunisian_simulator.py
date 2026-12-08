@@ -6,6 +6,7 @@ injects controlled stress anomalies, and triggers the TuniSovereign-AI pipeline.
 import hashlib
 import hmac
 import math
+import os
 import random
 from datetime import datetime, timezone
 
@@ -19,7 +20,10 @@ GOVERNORATE_NODES = [
 ]
 
 
-def generate_telemetry_batch(hours: int = 24, inject_anomaly_at_hour: int = 14, secret_key: str = "tunisovereign-hmac") -> list:
+def generate_telemetry_batch(hours: int = 24, inject_anomaly_at_hour: int = 14, secret_key: str | None = None) -> list:
+    secret_key = secret_key or os.environ.get("TELEMETRY_HMAC_SECRET")
+    if not secret_key:
+        raise RuntimeError("Set TELEMETRY_HMAC_SECRET before generating signed telemetry")
     rng = random.Random(42)
     packets = []
     for h in range(hours):
@@ -33,7 +37,7 @@ def generate_telemetry_batch(hours: int = 24, inject_anomaly_at_hour: int = 14, 
                 temp_c += 9.5
 
             iso_ts = datetime.now(timezone.utc).isoformat()
-            payload_str = f"{node['node_code']}|{node['governorate']}|MOISTURE|{moisture:.2f}|{iso_ts}"
+            payload_str = f"{node['node_code']}|{node['governorate']}|MOISTURE|{format(moisture, '.12g')}|{iso_ts}"
             sig = hmac.new(secret_key.encode("utf-8"), payload_str.encode("utf-8"), hashlib.sha256).hexdigest()
 
             packets.append({
