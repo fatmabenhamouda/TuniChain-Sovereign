@@ -11,7 +11,7 @@ REPOSITORY_ROOT = BACKEND_ROOT.parent
 sys.path.insert(0, str(REPOSITORY_ROOT))
 sys.path.insert(0, str(BACKEND_ROOT))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tunisovereign_config.settings")
-os.environ.setdefault("SECRET_KEY", "ci-test-secret-key-not-for-production")
+os.environ.setdefault("DJANGO_SECRET_KEY", "ci-test-secret-key-not-for-production")
 
 import django
 
