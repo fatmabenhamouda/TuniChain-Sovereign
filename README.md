@@ -104,6 +104,10 @@ The class diagram follows the Django domain models. The sequence diagram documen
 
 **Blockchain terminology:** the current implementation anchors a salted SHA-256 hash commitment and checks the quota condition in the Solidity contract. It does not implement a cryptographic zero-knowledge proof (ZKP).
 
+## Authentication boundary note
+
+SimpleJWT bearer-token authentication is configured for Django REST Framework endpoints. The current `/graphql/` route uses Strawberry's default Django view and therefore relies on Django session authentication; the REST JWT configuration is not automatically applied to that view. The GraphQL resolver enforces role-based data filtering only after Django has populated an authenticated `request.user`. Do not assume a REST bearer token authenticates GraphQL until an explicit JWT bridge and integration tests are added.
+
 ## 🚀 Quickstart Guide
 
 ### Option A: Containerized Stack with Docker Compose
