@@ -6,6 +6,7 @@ on:
       - main
       - week4-dashboard-submission
       - project-completion-audit
+      - final-integration-review
   pull_request:
     paths:
       - "agent/**"
