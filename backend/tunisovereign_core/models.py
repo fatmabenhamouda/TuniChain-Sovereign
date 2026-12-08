@@ -1,3 +1,5 @@
+"""Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)"""
+
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 import uuid
