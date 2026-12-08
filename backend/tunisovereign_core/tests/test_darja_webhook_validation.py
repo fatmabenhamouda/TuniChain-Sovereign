@@ -44,6 +44,48 @@ class DarjaWebhookValidationTests(unittest.TestCase):
             force_authenticate(request, user=user)
         return darja_intent_webhook(request)
 
+    def test_unauthenticated_request_is_rejected(self):
+        response = self.post({})
+
+        self.assertEqual(response.status_code, 401)
+
+    @patch("tunisovereign_core.api_rest.ResourceNodePlot.objects")
+    def test_coop_member_without_active_membership_is_rejected(self, manager):
+        memberships = SimpleNamespace(
+            filter=lambda **kwargs: SimpleNamespace(exists=lambda: False)
+        )
+        node = SimpleNamespace(
+            coop_id="coop-real",
+            coop=SimpleNamespace(pk="coop-real", memberships=memberships),
+        )
+        manager.select_related.return_value.filter.return_value.first.return_value = node
+        member = SimpleNamespace(
+            pk=20,
+            is_authenticated=True,
+            role="COOP_MEMBER",
+            governorate="Kasserine",
+        )
+
+        response = self.post({"node_code": "NODE-1"}, member)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("not an active member", response.data["detail"])
+
+    @patch("tunisovereign_core.api_rest.transcribe_darja_audio")
+    @patch("tunisovereign_core.api_rest.ResourceNodePlot.objects")
+    def test_transcription_failure_returns_service_unavailable(self, manager, transcribe):
+        node = SimpleNamespace(coop_id="coop-real", coop=SimpleNamespace(pk="coop-real"))
+        manager.select_related.return_value.filter.return_value.first.return_value = node
+        transcribe.side_effect = RuntimeError("transcription unavailable")
+
+        response = self.post(
+            {"node_code": "NODE-1", "audio_base64": "dmFsaWQ="},
+            self.user,
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("transcription unavailable", response.data["detail"])
+
     @patch("tunisovereign_core.api_rest.ResourceNodePlot.objects")
     def test_unknown_node_is_rejected(self, manager):
         manager.select_related.return_value.filter.return_value.first.return_value = None
