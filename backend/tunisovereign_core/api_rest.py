@@ -50,11 +50,12 @@ def _recent_node_telemetry(node, limit=24):
         grouped.setdefault(row["timestamp"], {})[row["metric_type"]] = row["value"]
     history = [
         {
+            "timestamp": timestamp.isoformat(),
             "moisture_pct": values["MOISTURE"],
             "temp_c": values["TEMP"],
             "flow_l_min": values["FLOW"],
         }
-        for _, values in sorted(grouped.items())
+        for timestamp, values in sorted(grouped.items())
         if {"MOISTURE", "TEMP", "FLOW"}.issubset(values)
     ]
     return history[-limit:]
@@ -229,16 +230,22 @@ class ResourceNodePlotSerializer(serializers.ModelSerializer):
 
 
 class TelemetryReadingSerializer(serializers.ModelSerializer):
+    node_code = serializers.CharField(source="node.node_code", read_only=True)
+    governorate = serializers.CharField(source="node.coop.governorate", read_only=True)
+
     class Meta:
         model = TelemetryReading
-        fields = "__all__"
+        fields = ("id", "node", "timestamp", "metric_type", "value", "ingestion_protocol", "node_code", "governorate")
         read_only_fields = ("id", "timestamp", "value", "ingestion_protocol")
 
 
 class AnomalyAndForecastEventSerializer(serializers.ModelSerializer):
+    node_code = serializers.CharField(source="node.node_code", read_only=True)
+    governorate = serializers.CharField(source="node.coop.governorate", read_only=True)
+
     class Meta:
         model = AnomalyAndForecastEvent
-        fields = "__all__"
+        fields = ("id", "node", "detected_at", "anomaly_type", "severity", "isolation_forest_score", "forecasted_deficit_24h", "forecast_next_json", "node_code", "governorate")
         read_only_fields = (
             "id",
             "node",

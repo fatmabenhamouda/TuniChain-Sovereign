@@ -32,6 +32,27 @@ from tunisovereign_core.api_rest import (
 
 from strawberry.django.views import AsyncGraphQLView
 from tunisovereign_core.schema_graphql import schema
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from django.contrib.auth.models import AnonymousUser
+from asgiref.sync import sync_to_async
+
+
+class JWTAsyncGraphQLView(AsyncGraphQLView):
+    """Make GraphQL use the same Bearer JWT authentication as the REST API."""
+
+    async def get_context(self, request, response):
+        try:
+            authentication = await sync_to_async(
+                JWTAuthentication().authenticate, thread_sensitive=True
+            )(request)
+        except AuthenticationFailed:
+            authentication = None
+        if authentication:
+            request.user = authentication[0]
+        elif request.headers.get("Authorization", "").startswith("Bearer "):
+            request.user = AnonymousUser()
+        return await super().get_context(request, response)
 
 # Router REST API
 router = DefaultRouter()
@@ -52,7 +73,7 @@ urlpatterns = [
     path("api/v1/", include(router.urls)),
 
     # GraphQL API
-    path("graphql/", AsyncGraphQLView.as_view(schema=schema), name="graphql"),
+    path("graphql/", JWTAsyncGraphQLView.as_view(schema=schema), name="graphql"),
    
     # AI Agent - Tunisian Darja
     path("api/v1/darja-intent/", darja_intent_webhook, name="darja_intent"),

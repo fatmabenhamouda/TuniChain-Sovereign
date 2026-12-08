@@ -31,7 +31,7 @@
 |                 LAYER 1: MULTI-PROTOCOL DJANGO 6 CORE & CUSTOM JWT RBAC GATEWAY                   |
 |  - StakeholderUser (4 Roles: COOP_MEMBER, REGIONAL_AUDITOR, NATIONAL_ADMIN, AGENT_SERVICE)        |
 |  - DRF ViewSets + Custom SimpleJWT Claims (role, governorate, wallet_address)                     |
-|  - Strawberry GraphQL Schema + DataLoader Batching (Zero N+1 SQL Queries)                         |
+|  - JWT-protected Strawberry GraphQL + role-scoped DataLoader queries                              |
 |  - gRPC Binary Servicer (proto3 on Port 50051) <--- Tunisian Diurnal Sensor Simulator (HMAC-SHA)  |
 +-------------------+-----------------------------------+-------------------------------------------+
                     |                                   |
@@ -83,7 +83,7 @@ tunisovereign_ds2_starter_template/
 ├── workflows/
 │   └── tunisovereign_n8n_boundary_workflow.json  # Ready-to-import n8n webhook & alert workflow
 ├── dashboard/
-│   └── streamlit_command_center.py        # Interactive Streamlit + Plotly Command-Center Dashboard
+│   └── streamlit_command_center.py        # Live Streamlit map, telemetry, agent trace and receipt verifier
 ├── docker-compose.yml                     # Postgres, Redis, Anvil, deployer, Django API, n8n, UI
 ├── Dockerfile                             # Python 3.11 container image definition
 ├── requirements.txt                       # Python dependencies anchored on Django >= 6.0
@@ -114,6 +114,10 @@ tunisovereign_ds2_starter_template/
    - **n8n Boundary Workflow Editor:** `http://localhost:5678`
 
 4. **Run the agent endpoint:** authenticate to `/api/auth/login/`, then send a bearer token to `POST /api/v1/darja-intent/` with a registered `node_code` and telemetry values. Active cooperative members, national admins, and the agent service role can execute it. Provide `darja_input` text, or send `audio_base64` to transcribe with Groq Whisper before LLM intent extraction.
+
+   GraphQL at `/graphql/` uses the same `Authorization: Bearer <access-token>` header. National admins can query all cooperatives, regional auditors are restricted to their governorate, and cooperative members are restricted to active memberships. Agent-service accounts are not allowed to query cooperative data.
+
+   The deployed ledger sets its deployer as owner. The owner and addresses enabled with `setVerifierAuthorization(address, true)` may anchor settlements. The Compose demo deployer and agent use the same configured `AGENT_PRIVATE_KEY`; replace the example key before using any non-local network.
 
 ### Option B: Local Python Virtual Environment (Step-by-Step Verification)
 
@@ -161,6 +165,9 @@ tunisovereign_ds2_starter_template/
    ```bash
    streamlit run dashboard/streamlit_command_center.py
    ```
+   The dashboard starts in synthetic demo mode. Sign in with a Django account to read the protected REST API and run the agent against a registered node. On HIGH or CRITICAL results it forwards the alert to the n8n production webhook. Import `workflows/tunisovereign_n8n_boundary_workflow.json` through n8n, then activate **TuniSovereign Boundary Alert Intake** before the end-to-end run. The blockchain tab checks transaction inclusion and receipt status against the configured RPC.
+
+7. **Week 4 presentation and demo materials:** use `doc/WEEK4_DEMO_SCRIPT.md` and `doc/WEEK4_PRESENTATION_OUTLINE.md`; final MP4 and exported slides belong in `submission/` before packaging. See `doc/WEEK4_SUBMISSION.md` for the final archive checklist.
 
 ## 🌍 The 8 Tunisian National Impact Tracks
 

@@ -1,87 +1,80 @@
 {
-  "name": "TuniSovereign-AI Natural Boundary Workflow (Open-Meteo Sync & Multi-Channel ZK Audit Alert)",
+  "name": "TuniSovereign Boundary Alert Intake",
   "nodes": [
     {
-      "name": "Daily_06h00_OpenMeteo_Trigger",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "position": [
-        200,
-        200
-      ],
       "parameters": {
-        "rule": {
-          "interval": [
-            {
-              "field": "hours",
-              "hoursInterval": 6
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "Fetch_Tunisian_Governorate_Weather_ET0",
-      "type": "n8n-nodes-base.httpRequest",
-      "position": [
-        440,
-        200
-      ],
-      "parameters": {
-        "url": "https://api.open-meteo.com/v1/forecast?latitude=35.17&longitude=8.83&daily=et0_fao_evapotranspiration,temperature_2m_max&timezone=Africa%2FTunis",
-        "method": "GET"
-      }
-    },
-    {
-      "name": "Forward_External_Context_to_Django_REST",
-      "type": "n8n-nodes-base.httpRequest",
-      "position": [
-        680,
-        200
-      ],
-      "parameters": {
-        "url": "http://localhost:8000/api/v1/external-context/",
-        "method": "POST"
-      }
-    },
-    {
-      "name": "Django_Outbound_ZK_Settlement_Webhook",
+        "httpMethod": "POST",
+        "path": "tunisovereign-boundary-alert",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "7e4044ab-080a-49bf-af6f-ae5d08e816a1",
+      "name": "Boundary Alert Webhook",
       "type": "n8n-nodes-base.webhook",
-      "position": [
-        200,
-        420
-      ],
-      "parameters": {
-        "path": "tunisovereign-zk-event",
-        "httpMethod": "POST"
-      }
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "e43268b2-a6b2-4d67-adb2-77b02ba1de77"
     },
     {
-      "name": "Critical_Severity_or_Quota_Gate",
-      "type": "n8n-nodes-base.if",
-      "position": [
-        440,
-        420
-      ],
       "parameters": {
         "conditions": {
-          "string": [
-            {
-              "value1": "={{$json.severity}}",
-              "value2": "CRITICAL"
-            }
-          ]
-        }
-      }
+          "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2},
+          "conditions": [
+            {"id": "4cf28741-9c2a-4e2d-beb4-c81afc07e64b", "leftValue": "={{ $json.body.severity }}", "rightValue": "CRITICAL", "operator": {"type": "string", "operation": "equals"}}
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ce50f5d6-1489-41c2-8a7d-ec812da5db21",
+      "name": "Critical Boundary?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [480, 300]
     },
     {
-      "name": "Dispatch_Darja_Operator_Alert_and_Auditor_ZK_Receipt",
-      "type": "n8n-nodes-base.noOp",
-      "position": [
-        680,
-        420
-      ],
-      "parameters": {}
+      "parameters": {
+        "assignments": {"assignments": [
+          {"id": "047cf3fa-0bd8-4bf7-8624-9e7e29e6854a", "name": "alert_status", "value": "CRITICAL_ALERT_RECORDED", "type": "string"},
+          {"id": "41f09e22-a08e-4cfe-927c-49e3a44bfe96", "name": "severity", "value": "={{ $json.body.severity }}", "type": "string"},
+          {"id": "fbd84094-ecec-4b91-9943-8bb4fd684e71", "name": "node_code", "value": "={{ $json.body.node_code }}", "type": "string"},
+          {"id": "403f3b42-9c6a-47b4-bff5-3bb0a60c0813", "name": "received_at", "value": "={{ $now.toISO() }}", "type": "string"},
+          {"id": "9d4c4614-3f74-43cd-bc75-e8e692bde73d", "name": "agent_summary", "value": "={{ $json.body.final_explanation }}", "type": "string"},
+          {"id": "152e9594-5b4e-4dda-9892-3ea023cd9713", "name": "receipt_tx_hash", "value": "={{ $json.body.receipt.tx_hash }}", "type": "string"}
+        ]},
+        "options": {}
+      },
+      "id": "4fcc4503-1b2c-4686-ac1d-9c1f65578af3",
+      "name": "Record Critical Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [740, 200]
+    },
+    {
+      "parameters": {
+        "assignments": {"assignments": [
+          {"id": "c80818bd-5894-4ff8-8ff6-a8a9098f4470", "name": "alert_status", "value": "BOUNDARY_ALERT_RECORDED", "type": "string"},
+          {"id": "8c09c60e-1bed-4f9f-b2c8-f5357807011f", "name": "severity", "value": "={{ $json.body.severity }}", "type": "string"},
+          {"id": "3555df0a-1761-4eef-a5ac-10eb7eb7c587", "name": "node_code", "value": "={{ $json.body.node_code }}", "type": "string"},
+          {"id": "f5b0354a-e266-4d96-89ee-7e10f609fb65", "name": "received_at", "value": "={{ $now.toISO() }}", "type": "string"},
+          {"id": "52a7071f-58d4-4bea-847f-b312c0cc4c62", "name": "agent_summary", "value": "={{ $json.body.final_explanation }}", "type": "string"}
+        ]},
+        "options": {}
+      },
+      "id": "2ca902b5-9e06-4a8e-a741-1f4c56d21fa8",
+      "name": "Record Boundary Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [740, 400]
     }
   ],
-  "connections": {}
+  "connections": {
+    "Boundary Alert Webhook": {"main": [[{"node": "Critical Boundary?", "type": "main", "index": 0}]]},
+    "Critical Boundary?": {"main": [[{"node": "Record Critical Alert", "type": "main", "index": 0}], [{"node": "Record Boundary Alert", "type": "main", "index": 0}]]}
+  },
+  "active": false,
+  "settings": {"executionOrder": "v1"},
+  "versionId": "a878dd6a-a8a8-4ab7-bf67-a6d2e675c45c",
+  "meta": {"templateCredsSetupCompleted": true},
+  "tags": []
 }

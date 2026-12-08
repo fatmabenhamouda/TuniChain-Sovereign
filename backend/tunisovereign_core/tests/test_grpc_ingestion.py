@@ -1,4 +1,5 @@
 import sys
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -26,6 +27,16 @@ class _Context:
 
 class GrpcTelemetryIngestionTests(TestCase):
     @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        os.environ["TELEMETRY_HMAC_SECRET"] = "grpc-test-secret"
+
+    @classmethod
+    def tearDownClass(cls):
+        os.environ.pop("TELEMETRY_HMAC_SECRET", None)
+        super().tearDownClass()
+
+    @classmethod
     def setUpTestData(cls):
         owner = StakeholderUser.objects.create_user(
             username="grpc-test-owner",
@@ -52,9 +63,13 @@ class GrpcTelemetryIngestionTests(TestCase):
             "metric_type": "MOISTURE",
             "value": 45.0,
             "iso_timestamp": datetime.now(timezone.utc).isoformat(),
-            "signature_hmac": "test-signature",
+            "signature_hmac": "",
         }
         fields.update(overrides)
+        if "signature_hmac" not in overrides:
+            fields["signature_hmac"] = self.servicer.packet_signature(
+                pb2.TelemetryPacket(**fields), "grpc-test-secret"
+            )
         return pb2.TelemetryPacket(**fields)
 
     def test_valid_packet_is_persisted(self):
@@ -97,4 +112,12 @@ class GrpcTelemetryIngestionTests(TestCase):
             )
 
         self.assertEqual(raised.exception.status, grpc.StatusCode.INVALID_ARGUMENT)
+        self.assertEqual(TelemetryReading.objects.count(), 0)
+
+    def test_invalid_signature_is_rejected(self):
+        with self.assertRaises(_Abort) as raised:
+            self.servicer.StreamTelemetry(
+                iter([self.make_packet(signature_hmac="forged")]), _Context()
+            )
+        self.assertEqual(raised.exception.status, grpc.StatusCode.UNAUTHENTICATED)
         self.assertEqual(TelemetryReading.objects.count(), 0)
