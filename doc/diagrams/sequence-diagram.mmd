@@ -1,20 +1,64 @@
-
 sequenceDiagram
-    actor User as Utilisateur
-    participant Client as Client HTTP
-    participant API as Django RegisterView
-    participant Serializer as RegisterSerializer
+    autonumber
+    actor Operator as Cooperative member / operator
+    participant Client as Client (HTTP)
+    participant API as Django REST API
+    participant Auth as JWT Authentication
     participant DB as PostgreSQL
+    participant Agent as LangGraph workflow
+    participant LLM as Groq / Ollama / rule fallback
+    participant MCP as FastMCP server
+    participant ML as ML anomaly engine
+    participant Skill as Agent skills
+    participant Web3 as Web3.py client
+    participant Ledger as TuniSovereignLedger (Anvil)
 
-    User->>Client: Saisit username, email et password
-    Client->>API: POST /api/auth/register/
-    API->>Serializer: Valide les données
-    Serializer->>Serializer: Vérifie les champs et le mot de passe
-    Serializer-->>API: Données validées
-    API->>Serializer: create(validated_data)
-    Serializer->>DB: Crée StakeholderUser
-    Note over Serializer,DB: role = COOP_MEMBER<br/>Mot de passe hashé avec set_password()
-    DB-->>Serializer: Utilisateur enregistré
-    Serializer-->>API: Retourne le nouvel utilisateur
-    API-->>Client: Réponse HTTP 201 Created
-    Client-->>User: Confirmation de l'inscription
+    Operator->>Client: Submit Darja text or audio + node_code
+    Client->>API: POST /api/v1/darja-intent/ (Bearer JWT)
+    API->>Auth: Validate access token and role
+    Auth-->>API: Authenticated user claims
+    API->>DB: Find node, cooperative and recent telemetry
+    DB-->>API: Node context and telemetry history
+    API->>Agent: run_sovereign_agent_loop(initial_state)
+
+    rect rgb(235, 245, 255)
+        Note over Agent,LLM: 1. Darja intent intake
+        Agent->>LLM: Extract governorate and requested_units
+        LLM-->>Agent: Structured intent (LLM or deterministic fallback)
+        Note over Agent,MCP: 2. Load governorate policy context
+        Agent->>MCP: Read quota-policy resource
+        MCP-->>Agent: max_daily_quota and critical_threshold
+        Note over Agent,ML: 3. Telemetry anomaly analysis
+        Agent->>ML: Analyze current reading and history
+        ML-->>Agent: Anomaly, severity and confidence
+        Agent->>Skill: Execute TelemetryAnomalySkill
+        Skill-->>Agent: Skill report
+        Note over Agent,MCP: 4. Allocation and policy gate
+        Agent->>MCP: calculate_sovereign_quota_allocation
+        MCP-->>Agent: Recommended units and maximum quota
+        Agent->>MCP: validate_sovereign_quota_compliance
+        MCP-->>Agent: COMPLIANT / NON_COMPLIANT
+        alt Allocation is non-compliant and correction remains
+            Agent->>Agent: Apply one correction and recalculate
+            Agent->>MCP: Recalculate and validate allocation
+            MCP-->>Agent: Corrected allocation and compliance result
+        else Allocation remains non-compliant
+            Agent-->>API: Reject settlement; no blockchain transaction
+        else Allocation is compliant
+            Note over Agent,Skill: 5. Create salted SHA-256 commitment
+            Agent->>Skill: Execute ZKContractSettlementSkill
+            Skill-->>Agent: Settlement skill result
+            Agent->>Web3: Build commitment and submit settlement
+            Web3->>Ledger: anchorZKSettlement(...)
+            Ledger-->>Web3: Transaction receipt and block number
+            Web3-->>Agent: On-chain transaction details
+        end
+    end
+
+    Agent-->>API: Final explanation, trace and optional receipt
+    API->>DB: Persist AgentLoopExecution and OnChainZKReceipt
+    DB-->>API: Persisted records
+    API-->>Client: HTTP response (execution + receipt if settled)
+    Client-->>Operator: Display result and audit trace
+
+    Note over Web3,Ledger: The current implementation anchors a salted SHA-256 hash commitment and checks quota bounds on-chain; it does not implement a cryptographic zero-knowledge proof.
