@@ -128,7 +128,6 @@ def test_anchor_submits_transaction_and_verifies_contract_event(monkeypatch, tmp
     ],
 )
 def test_deployment_accepts_documented_chain_ids(chain_id, network_name):
-    web3_zk_client  # Keep this module's imports explicit for the test suite.
     from contracts import deploy_ledger
 
     deploy_ledger.validate_chain_id(chain_id)
