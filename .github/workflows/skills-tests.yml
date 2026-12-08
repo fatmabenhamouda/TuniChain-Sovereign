@@ -75,6 +75,7 @@ jobs:
           agent/skills/tests/
           backend/tunisovereign_core/tests/test_graphql_access.py
           backend/tunisovereign_core/tests/test_mcp_server.py
+          backend/tunisovereign_core/tests/test_n8n_workflow_contract.py
           backend/tunisovereign_core/tests/test_ml_anomaly.py
           backend/tunisovereign_core/tests/test_queryset_scoping.py
           backend/tunisovereign_core/tests/test_rest_permissions.py
