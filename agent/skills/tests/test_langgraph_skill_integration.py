@@ -2,6 +2,8 @@
 
 MCP and Web3 are replaced with deterministic fakes. These tests validate the
 workflow/skill contracts without requiring a live MCP server or Anvil node.
+
+Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)
 """
 
 import importlib
