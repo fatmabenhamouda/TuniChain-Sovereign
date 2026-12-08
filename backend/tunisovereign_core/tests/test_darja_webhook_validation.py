@@ -104,7 +104,7 @@ class DarjaWebhookValidationTests(unittest.TestCase):
 
         with (
             patch("tunisovereign_core.api_rest.ResourceNodePlot.objects") as node_manager,
-            patch("tunisovereign_core.api_rest.TelemetryReading.objects") as telemetry_manager,
+            patch("tunisovereign_core.api_rest.TelemetryReading") as telemetry_model,
             patch("tunisovereign_core.api_rest.AgentLoopExecution.objects") as execution_manager,
             patch(
                 "tunisovereign_core.api_rest.run_sovereign_agent_loop",
