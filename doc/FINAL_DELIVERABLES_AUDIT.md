@@ -95,3 +95,10 @@ This audit is based on the repository files and code inspected on the audit date
 - Added a CI assertion that checks the `.dockerignore` exists and contains both the `.env` exclusion and `.env.example` exception.
 - The Dockerfile still uses a shared Python image for the API, contract deployer and Streamlit dashboard; Compose overrides the container command for each service.
 - The CI check validates the exclusion rules, but a local Docker image build and full Compose runtime test are still required to verify the actual containerized stack.
+
+## 10. Smart-contract authorization boundary
+
+- `TuniSovereignLedger.anchorZKSettlement` is externally callable and does not restrict callers to an authorized verifier role or owner.
+- The contract enforces the quota comparison (`allocatedUnits <= maxQuotaUnits`) and rejects a commitment hash that has already been anchored. It records `msg.sender` as `verifierAgent`, but recording the caller address is not the same as authenticating or authorizing that caller.
+- Therefore, the current contract demonstrates on-chain quota enforcement and duplicate-commitment prevention, but it does not enforce an allowlist of trusted agent wallets. Any account able to call the deployed contract can submit a new commitment with arbitrary governorate/thread metadata, subject to the contract's checks.
+- This is a material limitation for a real deployment. Before using a public network or real operational data, define the trusted verifier model (for example, owner-managed verifier roles), implement it in Solidity, and add positive/negative authorization tests. No access-control change has been made here because it changes the contract's trust model and deployment behavior.
