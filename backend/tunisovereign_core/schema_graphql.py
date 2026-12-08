@@ -1,15 +1,15 @@
-
 """Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)"""
 
-import strawberry
 from typing import List, Optional
+
+import strawberry
+from asgiref.sync import sync_to_async
 from strawberry.dataloader import DataLoader
 from strawberry.types import Info
-from asgiref.sync import sync_to_async
 
 from tunisovereign_core.models import (
-    CooperativeUnit,
     AgentLoopExecution,
+    CooperativeUnit,
 )
 
 
@@ -26,7 +26,6 @@ class ZKReceiptType:
 class AgentExecutionType:
     thread_id: str
     trigger_source: str
-    darja_transcript: str
     final_recommendation: str
     confidence_score: float
     zk_receipt: Optional[ZKReceiptType]
@@ -44,17 +43,16 @@ class GovernorateCoopGraphType:
 @sync_to_async
 def batch_load_executions(coop_ids: List[str]):
     executions = (
-    AgentLoopExecution.objects
+        AgentLoopExecution.objects
         .filter(coop_id__in=coop_ids)
         .select_related("zk_receipt")
         .order_by("-created_at")
     )
-        
+
     results = {str(coop_id): [] for coop_id in coop_ids}
 
     for execution in executions:
         receipt = getattr(execution, "zk_receipt", None)
-
         receipt_data = None
         if receipt:
             receipt_data = ZKReceiptType(
@@ -69,7 +67,6 @@ def batch_load_executions(coop_ids: List[str]):
             AgentExecutionType(
                 thread_id=execution.thread_id,
                 trigger_source=execution.trigger_source,
-                darja_transcript=execution.darja_transcript,
                 final_recommendation=execution.final_recommendation,
                 confidence_score=execution.confidence_score,
                 zk_receipt=receipt_data,
@@ -81,24 +78,39 @@ def batch_load_executions(coop_ids: List[str]):
 
 @strawberry.type
 class Query:
-
     @strawberry.field
     async def governorate_cooperatives(
         self,
         info: Info,
         governorate: Optional[str] = None,
     ) -> List[GovernorateCoopGraphType]:
+        """Return only cooperatives visible to the authenticated user's role."""
+        request = getattr(info.context, "request", None)
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            raise PermissionError("Authentication is required to query cooperatives.")
 
-        cooperatives = await sync_to_async(
-            lambda: list(
-                CooperativeUnit.objects.filter(
-                    **({"governorate__iexact": governorate} if governorate else {})
-                )
+        filters = {}
+        if governorate:
+            filters["governorate__iexact"] = governorate
+
+        cooperatives_query = CooperativeUnit.objects.filter(**filters)
+        if user.role == "NATIONAL_ADMIN":
+            pass
+        elif user.role == "REGIONAL_AUDITOR":
+            cooperatives_query = cooperatives_query.filter(
+                governorate__iexact=user.governorate
             )
-        )()
+        elif user.role == "COOP_MEMBER":
+            cooperatives_query = cooperatives_query.filter(
+                memberships__user=user,
+                memberships__is_active=True,
+            ).distinct()
+        else:
+            raise PermissionError("This account role cannot query cooperatives.")
 
+        cooperatives = await sync_to_async(list)(cooperatives_query)
         loader = DataLoader(load_fn=batch_load_executions)
-
         executions_by_coop = await loader.load_many(
             [str(coop.id) for coop in cooperatives]
         )
