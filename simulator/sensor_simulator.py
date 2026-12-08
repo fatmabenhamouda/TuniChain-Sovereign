@@ -7,6 +7,8 @@ Simulateur de capteurs TunicChain-Sovereign (Track 1: eau / agriculture).
 - Envoi optionnel au serveur gRPC (--send).
 
 Unites: MOISTURE en %, TEMP en degres C, FLOW en L/min, timestamps en UTC ISO 8601.
+
+Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)
 """
 import argparse
 import csv
