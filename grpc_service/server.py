@@ -1,5 +1,7 @@
 """Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)"""
 
+import hashlib
+import hmac
 import os
 import sys
 from concurrent import futures
@@ -27,12 +29,57 @@ from tunisovereign_core.models import ResourceNodePlot, TelemetryReading
 
 class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
 
+    @staticmethod
+    def _metadata_value(context, key):
+        for item in context.invocation_metadata() or ():
+            if item.key.lower() == key.lower():
+                return item.value
+        return None
+
+    @staticmethod
+    def _packet_signature(packet, secret):
+        payload = (
+            f"{packet.node_code}|{packet.governorate}|{packet.metric_type}|"
+            f"{packet.value:.2f}|{packet.iso_timestamp}"
+        )
+        return hmac.new(
+            secret.encode("utf-8"),
+            payload.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+
+    def _require_audit_token(self, context):
+        expected = os.environ.get("GRPC_AUDIT_API_TOKEN", "")
+        authorization = self._metadata_value(context, "authorization")
+        supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
+        if not expected or not supplied or not hmac.compare_digest(supplied, expected):
+            context.abort(
+                grpc.StatusCode.UNAUTHENTICATED,
+                "A valid gRPC audit bearer token is required",
+            )
+
     def StreamTelemetry(self, request_iterator, context):
         accepted = 0
         anomaly_triggered = False
         thread_id = ""
 
+        secret = os.environ.get("GRPC_INGESTION_HMAC_SECRET", "")
+        if not secret:
+            context.abort(
+                grpc.StatusCode.FAILED_PRECONDITION,
+                "GRPC_INGESTION_HMAC_SECRET is not configured",
+            )
+
         for packet in request_iterator:
+            expected_signature = self._packet_signature(packet, secret)
+            if not packet.signature_hmac or not hmac.compare_digest(
+                packet.signature_hmac, expected_signature
+            ):
+                context.abort(
+                    grpc.StatusCode.UNAUTHENTICATED,
+                    "Telemetry packet HMAC signature is invalid",
+                )
+
             node = ResourceNodePlot.objects.filter(node_code=packet.node_code).first()
             if node is None:
                 context.abort(
@@ -94,6 +141,19 @@ class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
         )
 
     def TriggerUrgentAudit(self, request, context):
+        self._require_audit_token(context)
+        node_exists = ResourceNodePlot.objects.filter(node_code=request.node_code).exists()
+        if not node_exists:
+            context.abort(
+                grpc.StatusCode.NOT_FOUND,
+                f"Unknown telemetry node: {request.node_code}",
+            )
+        if not request.reason.strip():
+            context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT,
+                "Audit reason must not be empty",
+            )
+
         thread_id = f"grpc-urgent-{request.node_code}"
 
         res = run_sovereign_agent_loop({
@@ -118,6 +178,11 @@ class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
 
 
 def serve(port: int = 50051):
+    if not os.environ.get("GRPC_INGESTION_HMAC_SECRET"):
+        raise RuntimeError("GRPC_INGESTION_HMAC_SECRET must be configured")
+    if not os.environ.get("GRPC_AUDIT_API_TOKEN"):
+        raise RuntimeError("GRPC_AUDIT_API_TOKEN must be configured")
+
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=8))
 
     pb2_grpc.add_TelemetryIngestServiceServicer_to_server(
