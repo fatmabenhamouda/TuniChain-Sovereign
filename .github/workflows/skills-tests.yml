@@ -9,7 +9,7 @@ on:
   pull_request:
     paths:
       - "agent/**"
-      - "backend/tunisovereign_core/ml_anomaly.py"
+      - "backend/tunisovereign_core/**"
       - "mcp_server/**"
       - "contracts/**"
       - "simulator/**"
@@ -45,4 +45,5 @@ jobs:
             backend/tunisovereign_core/tests/test_mcp_server.py \
             backend/tunisovereign_core/tests/test_ml_anomaly.py \
             backend/tunisovereign_core/tests/test_week2_components.py \
+            backend/tunisovereign_core/tests/test_graphql_access.py \
             contracts/tests/test_web3_zk_client.py
