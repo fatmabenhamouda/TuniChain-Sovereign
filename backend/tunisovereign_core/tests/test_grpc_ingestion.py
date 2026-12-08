@@ -83,7 +83,7 @@ class GrpcTelemetryIngestionTests(TestCase):
         fields.update(overrides)
         payload = (
             f"{fields['node_code']}|{fields['governorate']}|{fields['metric_type']}|"
-            f"{fields['value']:.2f}|{fields['iso_timestamp']}"
+            f"{format(fields['value'], '.12g')}|{fields['iso_timestamp']}"
         )
         if not fields["signature_hmac"]:
             fields["signature_hmac"] = hmac.new(
