@@ -102,3 +102,11 @@ This audit is based on the repository files and code inspected on the audit date
 - The contract enforces the quota comparison (`allocatedUnits <= maxQuotaUnits`) and rejects a commitment hash that has already been anchored. It records `msg.sender` as `verifierAgent`, but recording the caller address is not the same as authenticating or authorizing that caller.
 - Therefore, the current contract demonstrates on-chain quota enforcement and duplicate-commitment prevention, but it does not enforce an allowlist of trusted agent wallets. Any account able to call the deployed contract can submit a new commitment with arbitrary governorate/thread metadata, subject to the contract's checks.
 - This is a material limitation for a real deployment. Before using a public network or real operational data, define the trusted verifier model (for example, owner-managed verifier roles), implement it in Solidity, and add positive/negative authorization tests. No access-control change has been made here because it changes the contract's trust model and deployment behavior.
+
+
+## 11. EVM deployment network guard
+
+- `contracts/deploy_ledger.py` now validates the RPC's reported chain ID before compiling or sending a deployment transaction.
+- The allowlist matches the documented project networks: Anvil local (`31337`), Polygon Amoy (`80002`), and Arbitrum Sepolia (`421614`).
+- Unsupported chain IDs stop deployment with an explicit error. Automated tests cover all three supported IDs and several rejected IDs.
+- This is a safeguard against accidental deployment to an unintended chain; it does not replace wallet-key security, contract access control, or a real deployment review.
