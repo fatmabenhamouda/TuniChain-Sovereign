@@ -96,7 +96,8 @@ services:
     ports:
       - "5678:5678"
     volumes:
-      - ./workflows:/home/node/.n8n/workflows
+      - n8n-data:/home/node/.n8n
 
 volumes:
   contract-artifacts:
+  n8n-data:
