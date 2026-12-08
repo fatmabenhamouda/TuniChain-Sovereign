@@ -1,17 +1,24 @@
-name: Member 3 Skills Tests
+name: Project Python Tests
 
 on:
   push:
     branches:
-      - "feature/membre-3-skills"
+      - main
+      - project-completion-audit
+      - "feature/**"
   pull_request:
     paths:
-      - "agent/skills/**"
-      - ".github/workflows/skills-tests.yml"
+      - "agent/**"
+      - "backend/tunisovereign_core/ml_anomaly.py"
+      - "mcp_server/**"
+      - "contracts/**"
+      - "simulator/**"
+      - "requirements.txt"
       - "requirements-dev.txt"
+      - ".github/workflows/skills-tests.yml"
 
 jobs:
-  skills-unit-tests:
+  python-tests:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -20,10 +27,22 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
 
-      - name: Install focused test dependencies
-        run: python -m pip install -r requirements-dev.txt
+      - name: Install project and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-dev.txt
 
-      - name: Run Member 3 unit and LangGraph integration tests
-        run: python -m pytest -c /dev/null -v agent/skills/tests/
+      - name: Run database-independent tests
+        run: |
+          python -m pytest -c /dev/null -v \
+            agent/skills/tests/ \
+            backend/tunisovereign_core/tests/test_mcp_server.py \
+            backend/tunisovereign_core/tests/test_ml_anomaly.py \
+            backend/tunisovereign_core/tests/test_week2_components.py \
+            contracts/tests/test_web3_zk_client.py
