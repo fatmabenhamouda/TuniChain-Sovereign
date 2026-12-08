@@ -190,6 +190,47 @@ class GrpcTelemetryIngestionTests(TestCase):
         self.assertEqual(raised.exception.status, grpc.StatusCode.NOT_FOUND)
 
 
+
+    def test_non_finite_telemetry_value_is_rejected(self):
+        with self.assertRaises(_Abort) as raised:
+            self.servicer.StreamTelemetry(
+                iter([self.make_packet(value=float("nan"))]),
+                _Context(),
+            )
+
+        self.assertEqual(
+            raised.exception.status,
+            grpc.StatusCode.INVALID_ARGUMENT,
+        )
+        self.assertEqual(TelemetryReading.objects.count(), 0)
+
+    def test_moisture_above_one_hundred_is_rejected(self):
+        with self.assertRaises(_Abort) as raised:
+            self.servicer.StreamTelemetry(
+                iter([self.make_packet(value=100.1)]),
+                _Context(),
+            )
+
+        self.assertEqual(
+            raised.exception.status,
+            grpc.StatusCode.INVALID_ARGUMENT,
+        )
+        self.assertEqual(TelemetryReading.objects.count(), 0)
+
+    def test_packet_governorate_must_match_registered_node(self):
+        with self.assertRaises(_Abort) as raised:
+            self.servicer.StreamTelemetry(
+                iter([self.make_packet(governorate="Gafsa")]),
+                _Context(),
+            )
+
+        self.assertEqual(
+            raised.exception.status,
+            grpc.StatusCode.PERMISSION_DENIED,
+        )
+        self.assertEqual(TelemetryReading.objects.count(), 0)
+
+
     def test_unknown_node_is_rejected(self):
         with self.assertRaises(_Abort) as raised:
             self.servicer.StreamTelemetry(
