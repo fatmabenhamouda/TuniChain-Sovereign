@@ -23,7 +23,7 @@ Include the source code, README, Docker Compose file, workflow JSON, UML diagram
 ## Technical claims to preserve
 
 - The ledger currently anchors a salted SHA-256 commitment and quota witness; it is **not** a cryptographic zero-knowledge proof.
-- The n8n workflow definition is provided as JSON, but it must be imported and activated for a live run.
+- The n8n workflow definition is provided as JSON, but it must be imported and activated for a live run. The editor/webhook port is bound to `127.0.0.1:5678` and is intended for local access only.
 - The gRPC listener uses plaintext gRPC and is bound to host loopback in the supplied Compose configuration. Configure TLS/mTLS before remote deployment.
 - CI validation of tests and Compose configuration does not, by itself, prove that every external integration is running end to end.
 
