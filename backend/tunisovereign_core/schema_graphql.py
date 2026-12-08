@@ -52,6 +52,9 @@ def batch_load_executions(coop_ids: List[str]):
     results = {str(coop_id): [] for coop_id in coop_ids}
 
     for execution in executions:
+        coop_key = str(execution.coop_id)
+        if len(results[coop_key]) >= 10:
+            continue
         receipt = getattr(execution, "zk_receipt", None)
         receipt_data = None
         if receipt:
@@ -63,7 +66,7 @@ def batch_load_executions(coop_ids: List[str]):
                 is_verified_on_chain=receipt.is_verified_on_chain,
             )
 
-        results[str(execution.coop_id)].append(
+        results[coop_key].append(
             AgentExecutionType(
                 thread_id=execution.thread_id,
                 trigger_source=execution.trigger_source,
