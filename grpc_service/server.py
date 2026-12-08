@@ -52,8 +52,9 @@ class TelemetryIngestServicer(pb2_grpc.TelemetryIngestServiceServicer):
     def _require_audit_token(self, context):
         expected = os.environ.get("GRPC_AUDIT_API_TOKEN", "")
         authorization = self._metadata_value(context, "authorization") or ""
-        has_bearer_scheme = authorization.startswith("Bearer ")
-        supplied = authorization[len("Bearer "):].strip() if has_bearer_scheme else ""
+        parts = authorization.split(None, 1)
+        has_bearer_scheme = len(parts) == 2 and parts[0].casefold() == "bearer"
+        supplied = parts[1].strip() if has_bearer_scheme else ""
         if not expected or not has_bearer_scheme or not supplied or not hmac.compare_digest(supplied, expected):
             context.abort(
                 grpc.StatusCode.UNAUTHENTICATED,
