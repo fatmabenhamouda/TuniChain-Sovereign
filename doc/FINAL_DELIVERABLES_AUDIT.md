@@ -144,3 +144,17 @@ Passing CI does not mean every runtime integration has been demonstrated. The fo
 - **Dashboard:** the documented prototype/live-data gaps in section 1 remain; CI does not turn the static headline metrics or synthetic benchmark into live operational data.
 
 **Conclusion:** the automated Python, database-backed gRPC-servicer, configuration, compilation, and Solidity unit-test suites pass on run #98. Full deployment/runtime acceptance and the listed security boundaries remain separate tasks and must not be described as completed.
+
+
+## 15. gRPC security hardening (in progress pending CI)
+
+The gRPC service now has explicit application-layer checks:
+
+- `StreamTelemetry` verifies an HMAC-SHA256 signature using `GRPC_INGESTION_HMAC_SECRET` before looking up a node or persisting a reading. The canonical signed payload matches the simulator format: node code, governorate, metric type, value rounded to two decimals, and ISO timestamp.
+- Missing HMAC configuration fails closed; invalid/missing signatures return gRPC `UNAUTHENTICATED`.
+- `TriggerUrgentAudit` requires `authorization: Bearer <GRPC_AUDIT_API_TOKEN>`, rejects unknown nodes and empty reasons, and returns `UNAUTHENTICATED` when the token is missing or invalid.
+- The simulator no longer uses a hard-coded fallback HMAC secret. It requires `GRPC_INGESTION_HMAC_SECRET` from the environment.
+- Docker Compose now defines a gRPC service and binds host port 50051 to `127.0.0.1`, not all host interfaces.
+- `.env.example` documents two separate secrets. Replace the placeholders with independently generated high-entropy values before running the stack.
+
+**Remaining transport limitation:** the service still uses an insecure gRPC server channel inside its container. The host port is loopback-only for local development. Do not expose it remotely; production deployment still requires TLS/mTLS, credential rotation, and operational secret management. The tests exercise servicer-level authentication and HMAC checks, not a live network handshake.
