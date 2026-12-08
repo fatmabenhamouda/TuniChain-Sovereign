@@ -135,8 +135,8 @@ class DarjaWebhookValidationTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["persisted_execution_id"], 123)
-        telemetry_manager.bulk_create.assert_called_once()
-        readings = telemetry_manager.bulk_create.call_args.args[0]
+        telemetry_model.objects.bulk_create.assert_called_once()
+        readings = telemetry_model.objects.bulk_create.call_args.args[0]
         self.assertEqual(len(readings), 3)
         execution_manager.create.assert_called_once()
         run_agent.assert_called_once()
