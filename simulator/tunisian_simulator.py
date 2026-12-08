@@ -37,7 +37,7 @@ def generate_telemetry_batch(hours: int = 24, inject_anomaly_at_hour: int = 14, 
                 temp_c += 9.5
 
             iso_ts = datetime.now(timezone.utc).isoformat()
-            payload_str = f"{node['node_code']}|{node['governorate']}|MOISTURE|{format(moisture, '.12g')}|{iso_ts}"
+            payload_str = f"{node['node_code']}|{node['governorate']}|MOISTURE|{moisture:.2f}|{iso_ts}"
             sig = hmac.new(secret_key.encode("utf-8"), payload_str.encode("utf-8"), hashlib.sha256).hexdigest()
 
             packets.append({
