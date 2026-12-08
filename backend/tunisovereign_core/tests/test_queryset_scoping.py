@@ -88,14 +88,14 @@ class RelatedResourceQuerysetScopingTests(unittest.TestCase):
         with patch(model_path) as manager:
             base_queryset = manager.select_related.return_value
             expected = object()
+            filtered_queryset = Mock()
             view = make_view(viewset_class, role, "Sfax")
-            base_queryset.filter.return_value = expected
-            if role == "COOP_MEMBER":
-                base_queryset.filter.return_value.distinct.return_value = expected
+            base_queryset.filter.return_value = filtered_queryset
+            filtered_queryset.distinct.return_value = expected
 
             result = view.get_queryset()
 
-            self.assertIs(result, expected)
+            self.assertIs(result, expected if role == "COOP_MEMBER" else filtered_queryset)
             manager.select_related.assert_called_once()
             base_queryset.filter.assert_called_once_with(
                 **{
@@ -104,7 +104,7 @@ class RelatedResourceQuerysetScopingTests(unittest.TestCase):
                 }
             )
             if role == "COOP_MEMBER":
-                base_queryset.filter.return_value.distinct.assert_called_once_with()
+                filtered_queryset.distinct.assert_called_once_with()
 
     def test_member_telemetry_is_limited_to_active_membership(self):
         self._assert_scoped_queryset(
