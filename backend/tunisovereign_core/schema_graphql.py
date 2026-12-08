@@ -8,6 +8,9 @@ from asgiref.sync import sync_to_async
 from tunisovereign_core.models import (
     CooperativeUnit,
     AgentLoopExecution,
+    ResourceNodePlot,
+    TelemetryReading,
+    AnomalyAndForecastEvent,
 )
 
 
@@ -37,6 +40,74 @@ class GovernorateCoopGraphType:
     track_domain: str
     daily_quota_limit: float
     recent_agent_executions: List[AgentExecutionType]
+    resource_nodes: List["ResourceNodeGraphType"]
+
+
+@strawberry.type
+class TelemetryReadingGraphType:
+    timestamp: str
+    metric_type: str
+    value: float
+    ingestion_protocol: str
+
+
+@strawberry.type
+class AnomalyGraphType:
+    detected_at: str
+    anomaly_type: str
+    severity: str
+    isolation_forest_score: float
+
+
+@strawberry.type
+class ResourceNodeGraphType:
+    node_code: str
+    crop_or_sector_type: str
+    latest_telemetry: List[TelemetryReadingGraphType]
+    recent_anomalies: List[AnomalyGraphType]
+
+
+@sync_to_async
+def batch_load_nodes(coop_ids: List[str]):
+    nodes = ResourceNodePlot.objects.filter(coop_id__in=coop_ids).order_by("node_code")
+    results = {str(coop_id): [] for coop_id in coop_ids}
+    for node in nodes:
+        results[str(node.coop_id)].append(ResourceNodeGraphType(
+            node_code=node.node_code,
+            crop_or_sector_type=node.crop_or_sector_type,
+            latest_telemetry=[], recent_anomalies=[],
+        ))
+    return [results[str(coop_id)] for coop_id in coop_ids]
+
+
+@sync_to_async
+def batch_load_readings(node_codes: List[str]):
+    results = {code: [] for code in node_codes}
+    counts = {code: 0 for code in node_codes}
+    for row in TelemetryReading.objects.filter(node__node_code__in=node_codes).select_related("node").order_by("node__node_code", "-timestamp"):
+        code = row.node.node_code
+        if counts[code] < 10:
+            results[code].append(TelemetryReadingGraphType(
+                timestamp=row.timestamp.isoformat(), metric_type=row.metric_type,
+                value=row.value, ingestion_protocol=row.ingestion_protocol,
+            ))
+            counts[code] += 1
+    return [results[code] for code in node_codes]
+
+
+@sync_to_async
+def batch_load_anomalies(node_codes: List[str]):
+    results = {code: [] for code in node_codes}
+    counts = {code: 0 for code in node_codes}
+    for row in AnomalyAndForecastEvent.objects.filter(node__node_code__in=node_codes).select_related("node").order_by("node__node_code", "-detected_at"):
+        code = row.node.node_code
+        if counts[code] < 10:
+            results[code].append(AnomalyGraphType(
+                detected_at=row.detected_at.isoformat(), anomaly_type=row.anomaly_type,
+                severity=row.severity, isolation_forest_score=row.isolation_forest_score,
+            ))
+            counts[code] += 1
+    return [results[code] for code in node_codes]
 
 
 @sync_to_async
@@ -96,10 +167,22 @@ class Query:
         )()
 
         loader = DataLoader(load_fn=batch_load_executions)
+        node_loader = DataLoader(load_fn=batch_load_nodes)
 
         executions_by_coop = await loader.load_many(
             [str(coop.id) for coop in cooperatives]
         )
+        nodes_by_coop = await node_loader.load_many([str(coop.id) for coop in cooperatives])
+        node_codes = [node.node_code for nodes in nodes_by_coop for node in nodes]
+        reading_loader = DataLoader(load_fn=batch_load_readings)
+        anomaly_loader = DataLoader(load_fn=batch_load_anomalies)
+        readings = await reading_loader.load_many(node_codes)
+        anomalies = await anomaly_loader.load_many(node_codes)
+        details = {code: (reading, anomaly) for code, reading, anomaly
+                   in zip(node_codes, readings, anomalies)}
+        for nodes in nodes_by_coop:
+            for node in nodes:
+                node.latest_telemetry, node.recent_anomalies = details[node.node_code]
 
         return [
             GovernorateCoopGraphType(
@@ -108,8 +191,9 @@ class Query:
                 track_domain=coop.track_domain,
                 daily_quota_limit=coop.daily_quota_limit,
                 recent_agent_executions=executions,
+                resource_nodes=nodes,
             )
-            for coop, executions in zip(cooperatives, executions_by_coop)
+            for coop, executions, nodes in zip(cooperatives, executions_by_coop, nodes_by_coop)
         ]
 
 

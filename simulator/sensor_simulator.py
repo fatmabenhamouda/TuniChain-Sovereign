@@ -10,7 +10,10 @@ Unites: MOISTURE en %, TEMP en degres C, FLOW en L/min, timestamps en UTC ISO 86
 """
 import argparse
 import csv
+import hashlib
+import hmac
 import math
+import os
 import random
 import sys
 import time
@@ -103,7 +106,7 @@ def write_csv(rows, path):
         writer.writerows(rows)
 
 
-def send_grpc(rows, address, delay):
+def send_grpc(rows, address, delay, signing_secret):
     """Envoie les lignes au serveur gRPC (StreamTelemetry)."""
     import grpc
     sys.path.append(str(Path(__file__).resolve().parent.parent / "grpc_service"))
@@ -112,13 +115,18 @@ def send_grpc(rows, address, delay):
 
     def packets():
         for r in rows:
+            canonical = "|".join((r["node_code"], r["governorate"], r["metric_type"],
+                                 format(r["value"], ".12g"), r["timestamp"]))
+            signature = hmac.new(
+                signing_secret.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256
+            ).hexdigest()
             yield pb2.TelemetryPacket(
                 node_code=r["node_code"],
                 governorate=r["governorate"],
                 metric_type=r["metric_type"],
                 value=r["value"],
                 iso_timestamp=r["timestamp"],
-                signature_hmac="simulator",
+                signature_hmac=signature,
             )
             if delay:
                 time.sleep(delay)
@@ -135,6 +143,7 @@ def main():
     parser.add_argument("--out", default="simulator/output/simulated_telemetry.csv")
     parser.add_argument("--send", action="store_true", help="envoyer au serveur gRPC")
     parser.add_argument("--addr", default="127.0.0.1:50051")
+    parser.add_argument("--hmac-secret", default=os.getenv("TELEMETRY_HMAC_SECRET", ""))
     parser.add_argument("--delay", type=float, default=0.0, help="pause entre paquets (s)")
     parser.add_argument("--limit", type=int, default=0, help="envoyer seulement N paquets (0 = tous)")
     args = parser.parse_args()
@@ -149,8 +158,10 @@ def main():
     print(f"Mesures en anomalie: {len(anomaly_rows)} ({dict(kinds)})")
 
     if args.send:
+        if not args.hmac_secret:
+            parser.error("--send requires TELEMETRY_HMAC_SECRET or --hmac-secret")
         to_send = rows[: args.limit] if args.limit else rows
-        ack = send_grpc(to_send, args.addr, args.delay)
+        ack = send_grpc(to_send, args.addr, args.delay, args.hmac_secret)
         print(f"Envoi gRPC termine: {len(to_send)} paquets envoyes")
         print("Reponse du serveur:")
         print(ack)

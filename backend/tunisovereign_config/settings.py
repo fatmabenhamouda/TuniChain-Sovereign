@@ -23,12 +23,19 @@ load_dotenv(BASE_DIR.parent / ".env")
 # Sécurité
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv(
+        "DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,api"
+    ).split(",")
+    if host.strip()
+]
 DATA_UPLOAD_MAX_MEMORY_SIZE = 36 * 1024 * 1024
 
 
 # Application definition
 INSTALLED_APPS = [
+    'daphne',
     # Applications Django
     'django.contrib.admin',
     'django.contrib.auth',
@@ -58,6 +65,7 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = 'tunisovereign_config.urls'
+ASGI_APPLICATION = 'tunisovereign_config.asgi.application'
 
 TEMPLATES = [
     {

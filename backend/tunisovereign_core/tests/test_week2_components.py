@@ -65,6 +65,19 @@ class ModularSkillTests(unittest.TestCase):
         self.assertTrue(critical["is_anomaly"])
         self.assertEqual(critical["severity"], "CRITICAL")
 
+    def test_telemetry_skill_flags_track_one_two_hour_moisture_drop(self):
+        report = TelemetryAnomalySkill().execute(
+            moisture_pct=40.0,
+            temp_c=28.0,
+            flow_l_min=10.0,
+            telemetry_history=[
+                {"timestamp": "2026-12-08T10:00:00+00:00", "moisture_pct": 55.0},
+                {"timestamp": "2026-12-08T12:00:00+00:00", "moisture_pct": 40.0},
+            ],
+        )
+        self.assertTrue(report["is_anomaly"])
+        self.assertEqual(report["severity"], "CRITICAL")
+
     def test_zk_skill_creates_repeatable_receipt_and_enforces_quota(self):
         skill = ZKContractSettlementSkill()
         kwargs = {

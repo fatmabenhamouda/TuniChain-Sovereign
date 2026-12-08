@@ -55,7 +55,8 @@ class TelemetryAnomalySkill:
     skill_name: str = "TelemetryAnomalySkill"
 
     def execute(
-        self, moisture_pct: float, temp_c: float, flow_l_min: float
+        self, moisture_pct: float, temp_c: float, flow_l_min: float,
+        telemetry_history=None,
     ) -> dict:
         values = {
             "moisture_pct": moisture_pct,
@@ -73,12 +74,37 @@ class TelemetryAnomalySkill:
         if flow_l_min < 0.0:
             raise ValueError("flow_l_min must be non-negative")
 
+        moisture_drop = 0.0
+        if telemetry_history:
+            # History is chronological; compare current moisture to the oldest
+            # available complete reading within the two-hour evaluation window.
+            from datetime import datetime, timedelta
+
+            parsed = []
+            for row in telemetry_history:
+                stamp = row.get("timestamp")
+                try:
+                    stamp = datetime.fromisoformat(stamp) if isinstance(stamp, str) else stamp
+                    if stamp is not None:
+                        parsed.append((stamp, float(row["moisture_pct"])))
+                except (TypeError, ValueError, KeyError):
+                    continue
+            if parsed:
+                latest_time = max(item[0] for item in parsed)
+                earliest = [value for stamp, value in parsed
+                            if latest_time - timedelta(hours=2) <= stamp <= latest_time]
+                if earliest:
+                    moisture_drop = max(0.0, earliest[0] - moisture_pct)
+
+        rapid_moisture_drop = moisture_drop > 12.0
+        combined_heat_stress = moisture_pct < 33.0 and temp_c > 35.0
         low_moisture = moisture_pct < 35.0
         high_temperature = temp_c > 35.0
         high_flow = flow_l_min > 175.0
-        is_anomaly = low_moisture or high_temperature or high_flow
+        is_anomaly = low_moisture or high_temperature or high_flow or rapid_moisture_drop
 
-        critical = moisture_pct < 30.0 or flow_l_min > 190.0
+        critical = (moisture_pct < 30.0 or flow_l_min > 190.0
+                    or rapid_moisture_drop or combined_heat_stress)
         severity = (
             "CRITICAL" if critical
             else "MEDIUM" if is_anomaly
@@ -104,6 +130,10 @@ class TelemetryAnomalySkill:
             causes.append("high temperature")
         if high_flow:
             causes.append("abnormally high water flow")
+        if rapid_moisture_drop:
+            causes.append(f"rapid soil moisture drop ({moisture_drop:.1f} points in 2h)")
+        if combined_heat_stress:
+            causes.append("combined low soil moisture and heat stress")
 
         diagnosis = (
             "Detected: " + ", ".join(causes)

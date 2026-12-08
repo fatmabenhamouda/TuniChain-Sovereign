@@ -50,6 +50,7 @@ def _recent_node_telemetry(node, limit=24):
         grouped.setdefault(row["timestamp"], {})[row["metric_type"]] = row["value"]
     history = [
         {
+            "timestamp": timestamp.isoformat(),
             "moisture_pct": values["MOISTURE"],
             "temp_c": values["TEMP"],
             "flow_l_min": values["FLOW"],

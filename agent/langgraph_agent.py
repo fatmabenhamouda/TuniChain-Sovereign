@@ -79,7 +79,8 @@ def detect_telemetry_anomaly(state: SovereignAgentState) -> Dict[str, Any]:
     """Node 3: combine the ML engine with the human-readable anomaly skill."""
     skill = TelemetryAnomalySkill()
     report = skill.execute(
-        state["moisture_pct"], state["temp_c"], state["flow_l_min"]
+        state["moisture_pct"], state["temp_c"], state["flow_l_min"],
+        state.get("telemetry_history"),
     )
     ml_report = TunisianTelemetryAnomalyEngine().analyze_reading(
         state["moisture_pct"],

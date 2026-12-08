@@ -39,12 +39,13 @@ services:
 
   api:
     build: .
-    command: ["sh", "-c", "python backend/manage.py migrate && python backend/manage.py runserver 0.0.0.0:8000"]
+    command: ["sh", "-c", "python backend/manage.py migrate && python backend/manage.py seed_demo_telemetry && daphne -b 0.0.0.0 -p 8000 tunisovereign_config.asgi:application"]
     env_file:
       - .env
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,api
       REDIS_URL: redis://redis:6379/0
       AGENT_CHECKPOINT_DB_URI: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-tunisovereign_db}
       WEB3_RPC_URL: http://anvil-blockchain:8545
@@ -59,6 +60,32 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      contract-deployer:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+
+  grpc-service:
+    build: .
+    command: ["python", "grpc_service/server.py"]
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379/0
+      AGENT_CHECKPOINT_DB_URI: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-tunisovereign_db}
+      WEB3_RPC_URL: http://anvil-blockchain:8545
+      CONTRACT_ADDRESS: ""
+    ports:
+      - "50051:50051"
+    volumes:
+      - contract-artifacts:/app/contracts/build
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
       contract-deployer:
         condition: service_completed_successfully
       redis:

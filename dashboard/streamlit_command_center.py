@@ -10,6 +10,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import requests
 import streamlit as st
+from streamlit_autorefresh import st_autorefresh
 from web3 import Web3
 
 API_DEFAULT = os.getenv("TUNISOVEREIGN_API_URL", "http://localhost:8000").rstrip("/")
@@ -50,6 +51,9 @@ with st.sidebar:
     if token:
         st.session_state.api_token = token
     demo_mode = st.toggle("Demo data mode", value=not bool(st.session_state.get("api_token")))
+    auto_refresh = st.toggle("Actualisation automatique (15 s)", value=not demo_mode)
+    if auto_refresh and not demo_mode:
+        st_autorefresh(interval=15_000, key="live_dashboard_refresh")
     st.caption("Live mode uses the authenticated Django REST API. Demo mode is local synthetic data.")
 
 
