@@ -1,0 +1,24 @@
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Git metadata
+.git
+
+# Python virtual environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Generated contract artifacts
+contracts/build/
+contracts/cache/
+contracts/out/
+contracts/broadcast/
+
+# Local editor and OS files
+.vscode/
+.idea/
+.DS_Store
