@@ -15,7 +15,7 @@
 - Week 4 demonstration run sheet: `doc/WEEK4_DEMO_SCRIPT.md`
 - This packaging and submission checklist.
 
-The map shows governorate reference points and never plots private node coordinates. Demo mode uses synthetic readings. Live mode needs a Django JWT and a running compose stack. The ledger stores a salted SHA-256 commitment and quota witness. It does not implement a cryptographic zero-knowledge proof.
+The map shows governorate reference points and never plots private node coordinates. Demo mode uses synthetic readings. Live mode needs a Django JWT and a running compose stack. The GraphQL endpoint also requires a JWT and scopes cooperative data by role. The ledger stores a salted SHA-256 commitment and quota witness, and restricts settlement writes to its owner or authorized verifier addresses. It does not implement a cryptographic zero-knowledge proof.
 
 ## Prepare and submit
 

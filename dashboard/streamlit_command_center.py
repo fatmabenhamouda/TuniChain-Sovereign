@@ -216,7 +216,8 @@ with agent_tab:
             payload["audio_base64"] = base64.b64encode(audio.getvalue()).decode("ascii")
             payload["audio_filename"] = audio.name
         try:
-            response = requests.post(f"{api_url}/api/v1/darja-intent/", json=payload, headers={"Authorization": f"Bearer {st.session_state.get('api_token', '')}"}, timeout=180)
+            with st.spinner("Demande envoyée à l’API… l’agent peut prendre jusqu’à 3 minutes."):
+                response = requests.post(f"{api_url}/api/v1/darja-intent/", json=payload, headers={"Authorization": f"Bearer {st.session_state.get('api_token', '')}"}, timeout=180)
             response.raise_for_status()
             result = response.json()
             st.session_state.last_agent_result = result
@@ -230,6 +231,8 @@ with agent_tab:
                     st.info("Boundary alert forwarded to n8n.")
                 except requests.RequestException as alert_error:
                     st.warning(f"Agent succeeded, but n8n alert could not be delivered: {alert_error}")
+            else:
+                st.info(f"Agent terminé (sévérité {severity or 'non renseignée'}). Aucune alerte n8n n’est envoyée sauf pour HIGH ou CRITICAL.")
         except requests.RequestException as exc:
             st.error(f"Agent request failed: {exc}")
     result = st.session_state.get("last_agent_result")

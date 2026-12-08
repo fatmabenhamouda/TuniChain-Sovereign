@@ -1,0 +1,23 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Git and local tooling
+.git/
+.vscode/
+.idea/
+
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Generated blockchain artifacts and local data
+contracts/build/
+contracts/cache/
+contracts/out/
+contracts/broadcast/
+db.sqlite3
+*.log

@@ -122,6 +122,8 @@ def batch_load_executions(coop_ids: List[str]):
     results = {str(coop_id): [] for coop_id in coop_ids}
 
     for execution in executions:
+        if len(results[str(execution.coop_id)]) >= 10:
+            continue
         receipt = getattr(execution, "zk_receipt", None)
 
         receipt_data = None
@@ -158,13 +160,28 @@ class Query:
         governorate: Optional[str] = None,
     ) -> List[GovernorateCoopGraphType]:
 
-        cooperatives = await sync_to_async(
-            lambda: list(
-                CooperativeUnit.objects.filter(
-                    **({"governorate__iexact": governorate} if governorate else {})
-                )
+        request = getattr(info.context, "request", None)
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            raise PermissionError("Authentication is required to query cooperatives.")
+
+        cooperatives_query = CooperativeUnit.objects.filter(
+            **({"governorate__iexact": governorate} if governorate else {})
+        )
+        if user.role == "NATIONAL_ADMIN":
+            pass
+        elif user.role == "REGIONAL_AUDITOR":
+            cooperatives_query = cooperatives_query.filter(
+                governorate__iexact=user.governorate
             )
-        )()
+        elif user.role == "COOP_MEMBER":
+            cooperatives_query = cooperatives_query.filter(
+                memberships__user=user, memberships__is_active=True
+            ).distinct()
+        else:
+            raise PermissionError("This account role cannot query cooperatives.")
+
+        cooperatives = await sync_to_async(list)(cooperatives_query)
 
         loader = DataLoader(load_fn=batch_load_executions)
         node_loader = DataLoader(load_fn=batch_load_nodes)
