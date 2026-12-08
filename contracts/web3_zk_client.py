@@ -1,4 +1,7 @@
-"""Web3.py client for real TuniSovereignLedger commitment transactions."""
+"""Web3.py client for real TuniSovereignLedger commitment transactions.
+
+Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)
+"""
 
 import hashlib
 import json
