@@ -126,7 +126,7 @@ services:
       - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
       - N8N_DIAGNOSTICS_ENABLED=false
     ports:
-      - "5678:5678"
+      - "127.0.0.1:5678:5678"
     volumes:
       - ./workflows/tunisovereign_n8n_boundary_workflow.json:/opt/tunisovereign/workflow.json:ro
       - n8n-data:/home/node/.n8n
