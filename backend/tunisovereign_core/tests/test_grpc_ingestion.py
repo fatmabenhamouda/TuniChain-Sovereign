@@ -85,11 +85,12 @@ class GrpcTelemetryIngestionTests(TestCase):
             f"{fields['node_code']}|{fields['governorate']}|{fields['metric_type']}|"
             f"{fields['value']:.2f}|{fields['iso_timestamp']}"
         )
-        fields["signature_hmac"] = hmac.new(
-            b"ci-grpc-hmac-secret",
-            payload.encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
+        if not fields["signature_hmac"]:
+            fields["signature_hmac"] = hmac.new(
+                b"ci-grpc-hmac-secret",
+                payload.encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest()
         return pb2.TelemetryPacket(**fields)
 
     def test_valid_packet_is_persisted(self):
