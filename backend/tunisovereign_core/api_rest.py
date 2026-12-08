@@ -55,7 +55,7 @@ def _recent_node_telemetry(node, limit=24):
             "temp_c": values["TEMP"],
             "flow_l_min": values["FLOW"],
         }
-        for _, values in sorted(grouped.items())
+        for timestamp, values in sorted(grouped.items())
         if {"MOISTURE", "TEMP", "FLOW"}.issubset(values)
     ]
     return history[-limit:]
