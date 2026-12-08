@@ -117,3 +117,27 @@ def test_anchor_submits_transaction_and_verifies_contract_event(monkeypatch, tmp
     assert result["block_number"] == 44
     assert result["is_verified_on_chain"] is True
     assert submitted["raw_transaction"] == b"signed"
+
+
+@pytest.mark.parametrize(
+    ("chain_id", "network_name"),
+    [
+        (31337, "Anvil local"),
+        (80002, "Polygon Amoy"),
+        (421614, "Arbitrum Sepolia"),
+    ],
+)
+def test_deployment_accepts_documented_chain_ids(chain_id, network_name):
+    web3_zk_client  # Keep this module's imports explicit for the test suite.
+    from contracts import deploy_ledger
+
+    deploy_ledger.validate_chain_id(chain_id)
+    assert deploy_ledger.SUPPORTED_CHAIN_IDS[chain_id] == network_name
+
+
+@pytest.mark.parametrize("chain_id", [1, 5, 137, 11155111, 999999])
+def test_deployment_rejects_unsupported_chain_ids(chain_id):
+    from contracts import deploy_ledger
+
+    with pytest.raises(RuntimeError, match="Unsupported EVM chain ID"):
+        deploy_ledger.validate_chain_id(chain_id)
