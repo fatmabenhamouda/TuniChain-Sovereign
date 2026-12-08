@@ -1,8 +1,12 @@
 """Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)"""
 
+import hashlib
+import hmac
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import grpc
@@ -23,6 +27,14 @@ class _Abort(Exception):
 
 
 class _Context:
+    def __init__(self, metadata=()):
+        self._metadata = tuple(
+            SimpleNamespace(key=key, value=value) for key, value in metadata
+        )
+
+    def invocation_metadata(self):
+        return self._metadata
+
     def abort(self, status, details):
         raise _Abort(status, details)
 
@@ -48,6 +60,17 @@ class GrpcTelemetryIngestionTests(TestCase):
         )
         cls.servicer = TelemetryIngestServicer()
 
+    def setUp(self):
+        self.env_patcher = patch.dict(
+            os.environ,
+            {
+                "GRPC_INGESTION_HMAC_SECRET": "ci-grpc-hmac-secret",
+                "GRPC_AUDIT_API_TOKEN": "ci-grpc-audit-token",
+            },
+        )
+        self.env_patcher.start()
+        self.addCleanup(self.env_patcher.stop)
+
     def make_packet(self, **overrides):
         fields = {
             "node_code": self.node.node_code,
@@ -55,9 +78,18 @@ class GrpcTelemetryIngestionTests(TestCase):
             "metric_type": "MOISTURE",
             "value": 45.0,
             "iso_timestamp": datetime.now(timezone.utc).isoformat(),
-            "signature_hmac": "test-signature",
+            "signature_hmac": "",
         }
         fields.update(overrides)
+        payload = (
+            f"{fields['node_code']}|{fields['governorate']}|{fields['metric_type']}|"
+            f"{fields['value']:.2f}|{fields['iso_timestamp']}"
+        )
+        fields["signature_hmac"] = hmac.new(
+            b"ci-grpc-hmac-secret",
+            payload.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
         return pb2.TelemetryPacket(**fields)
 
     def test_valid_packet_is_persisted(self):
@@ -98,12 +130,63 @@ class GrpcTelemetryIngestionTests(TestCase):
                 node_code=self.node.node_code,
                 reason="Suspicion de fuite",
             ),
-            _Context(),
+            _Context((("authorization", "Bearer ci-grpc-audit-token"),)),
         )
 
         self.assertEqual(response.status, "VERIFIED_AND_ANCHORED")
         self.assertEqual(response.tx_hash, "0x" + "a" * 64)
         run_agent.assert_called_once()
+
+
+
+    def test_invalid_hmac_signature_is_rejected(self):
+        packet = self.make_packet(signature_hmac="invalid-signature")
+        with self.assertRaises(_Abort) as raised:
+            self.servicer.StreamTelemetry(iter([packet]), _Context())
+
+        self.assertEqual(raised.exception.status, grpc.StatusCode.UNAUTHENTICATED)
+        self.assertEqual(TelemetryReading.objects.count(), 0)
+
+    def test_missing_hmac_configuration_fails_closed(self):
+        with patch.dict(os.environ, {"GRPC_INGESTION_HMAC_SECRET": ""}):
+            with self.assertRaises(_Abort) as raised:
+                self.servicer.StreamTelemetry(
+                    iter([self.make_packet()]),
+                    _Context(),
+                )
+
+        self.assertEqual(
+            raised.exception.status,
+            grpc.StatusCode.FAILED_PRECONDITION,
+        )
+        self.assertEqual(TelemetryReading.objects.count(), 0)
+
+    def test_urgent_audit_rejects_missing_bearer_token(self):
+        with self.assertRaises(_Abort) as raised:
+            self.servicer.TriggerUrgentAudit(
+                pb2.AuditRequest(
+                    node_code=self.node.node_code,
+                    reason="Suspicion de fuite",
+                ),
+                _Context(),
+            )
+
+        self.assertEqual(
+            raised.exception.status,
+            grpc.StatusCode.UNAUTHENTICATED,
+        )
+
+    def test_urgent_audit_rejects_unknown_node(self):
+        with self.assertRaises(_Abort) as raised:
+            self.servicer.TriggerUrgentAudit(
+                pb2.AuditRequest(
+                    node_code="UNKNOWN-NODE",
+                    reason="Suspicion de fuite",
+                ),
+                _Context((("authorization", "Bearer ci-grpc-audit-token"),)),
+            )
+
+        self.assertEqual(raised.exception.status, grpc.StatusCode.NOT_FOUND)
 
 
     def test_unknown_node_is_rejected(self):
