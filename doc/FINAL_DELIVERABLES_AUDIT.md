@@ -110,3 +110,12 @@ This audit is based on the repository files and code inspected on the audit date
 - The allowlist matches the documented project networks: Anvil local (`31337`), Polygon Amoy (`80002`), and Arbitrum Sepolia (`421614`).
 - Unsupported chain IDs stop deployment with an explicit error. Automated tests cover all three supported IDs and several rejected IDs.
 - This is a safeguard against accidental deployment to an unintended chain; it does not replace wallet-key security, contract access control, or a real deployment review.
+
+
+## 12. Latest automated validation (2026-12-08)
+
+- GitHub Actions run #75 completed successfully on commit `daec189`.
+- The database-independent pytest command reported **88 passed in 3.65s**, including the new EVM chain allowlist tests.
+- The same workflow completed Docker Compose static configuration validation, `.dockerignore` secret-exclusion assertions, Django `manage.py check`, and Python `compileall` successfully.
+- Run #76 completed successfully on the audit-document update commit `b72f4fd`.
+- These are automated CI checks. They do not represent a real Docker Compose startup or live database, n8n, API, dashboard, or EVM transaction integration test.
