@@ -51,28 +51,13 @@ jobs:
 
       - name: Validate Docker Compose configuration
         run: |
-          printf '%s\\n' \\
-            'DJANGO_SECRET_KEY=ci-compose-validation-only' \\
-            'POSTGRES_DB=tunisovereign_db' \\
-            'POSTGRES_USER=postgres' \\
-            'POSTGRES_PASSWORD=ci-compose-validation-only' \\
-            'AGENT_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80' \\
-            > .env
+          printf '%s\n' 'DJANGO_SECRET_KEY=ci-compose-validation-only' 'POSTGRES_DB=tunisovereign_db' 'POSTGRES_USER=postgres' 'POSTGRES_PASSWORD=ci-compose-validation-only' 'AGENT_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80' > .env
           docker compose config --quiet
 
       - name: Run database-independent tests
         env:
           DJANGO_SECRET_KEY: ci-test-secret-key-not-for-production
-        run: |
-          python -m pytest -c /dev/null -v \\
-            agent/skills/tests/ \\
-            backend/tunisovereign_core/tests/test_mcp_server.py \\
-            backend/tunisovereign_core/tests/test_ml_anomaly.py \\
-            backend/tunisovereign_core/tests/test_week2_components.py \\
-            backend/tunisovereign_core/tests/test_graphql_access.py \\
-            backend/tunisovereign_core/tests/test_rest_permissions.py \\
-            contracts/tests/test_web3_zk_client.py \\
-            workflows/test_n8n_boundary_workflow.py
+        run: python -m pytest -c /dev/null -v agent/skills/tests/ backend/tunisovereign_core/tests/test_mcp_server.py backend/tunisovereign_core/tests/test_ml_anomaly.py backend/tunisovereign_core/tests/test_week2_components.py backend/tunisovereign_core/tests/test_graphql_access.py backend/tunisovereign_core/tests/test_rest_permissions.py contracts/tests/test_web3_zk_client.py workflows/test_n8n_boundary_workflow.py
 
       - name: Run Django configuration checks
         env:
@@ -85,6 +70,4 @@ jobs:
         run: python backend/manage.py check
 
       - name: Compile Python source files
-        run: |
-          python -m compileall -q \\
-            agent backend mcp_server contracts grpc_service dashboard simulator workflows
+        run: python -m compileall -q agent backend mcp_server contracts grpc_service dashboard simulator workflows
