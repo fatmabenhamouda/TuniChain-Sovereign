@@ -57,7 +57,7 @@ jobs:
       - name: Run database-independent tests
         env:
           DJANGO_SECRET_KEY: ci-test-secret-key-not-for-production
-        run: python -m pytest -c /dev/null -v agent/skills/tests/ backend/tunisovereign_core/tests/test_mcp_server.py backend/tunisovereign_core/tests/test_ml_anomaly.py backend/tunisovereign_core/tests/test_week2_components.py backend/tunisovereign_core/tests/test_graphql_access.py backend/tunisovereign_core/tests/test_rest_permissions.py backend/tunisovereign_core/tests/test_queryset_scoping.py contracts/tests/test_web3_zk_client.py workflows/test_n8n_boundary_workflow.py
+        run: python -m pytest -c /dev/null -v agent/skills/tests/ backend/tunisovereign_core/tests/test_mcp_server.py backend/tunisovereign_core/tests/test_ml_anomaly.py backend/tunisovereign_core/tests/test_week2_components.py backend/tunisovereign_core/tests/test_graphql_access.py backend/tunisovereign_core/tests/test_rest_permissions.py backend/tunisovereign_core/tests/test_queryset_scoping.py backend/tunisovereign_core/tests/test_darja_webhook_validation.py contracts/tests/test_web3_zk_client.py workflows/test_n8n_boundary_workflow.py
 
       - name: Run Django configuration checks
         env:
