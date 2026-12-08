@@ -104,6 +104,23 @@ class CooperativePermissionTests(unittest.TestCase):
                 make_request(user), self.view, inactive_coop
             )
         )
+        self.assertEqual(
+            active_coop.memberships.filters,
+            {"user": user, "is_active": True},
+        )
+        self.assertEqual(
+            inactive_coop.memberships.filters,
+            {"user": user, "is_active": True},
+        )
+
+    def test_national_admin_can_access_any_cooperative_object(self):
+        user = make_user("NATIONAL_ADMIN")
+        coop_without_membership = SimpleNamespace(governorate="Tataouine")
+        self.assertTrue(
+            self.permission.has_object_permission(
+                make_request(user), self.view, coop_without_membership
+            )
+        )
 
     def test_anonymous_and_agent_service_are_denied(self):
         for user in (
