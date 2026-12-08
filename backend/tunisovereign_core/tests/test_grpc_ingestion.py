@@ -177,6 +177,21 @@ class GrpcTelemetryIngestionTests(TestCase):
             grpc.StatusCode.UNAUTHENTICATED,
         )
 
+    def test_urgent_audit_rejects_token_without_bearer_scheme(self):
+        with self.assertRaises(_Abort) as raised:
+            self.servicer.TriggerUrgentAudit(
+                pb2.AuditRequest(
+                    node_code=self.node.node_code,
+                    reason="Suspicion de fuite",
+                ),
+                _Context((("authorization", "ci-grpc-audit-token"),)),
+            )
+
+        self.assertEqual(
+            raised.exception.status,
+            grpc.StatusCode.UNAUTHENTICATED,
+        )
+
     def test_urgent_audit_rejects_unknown_node(self):
         with self.assertRaises(_Abort) as raised:
             self.servicer.TriggerUrgentAudit(
