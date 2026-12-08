@@ -14,6 +14,9 @@ on:
       - "contracts/**"
       - "workflows/**"
       - "simulator/**"
+      - "docker-compose.yml"
+      - "Dockerfile"
+      - ".env.example"
       - "requirements.txt"
       - "requirements-dev.txt"
       - ".github/workflows/skills-tests.yml"
@@ -38,6 +41,17 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Validate Docker Compose configuration
+        run: |
+          printf '%s\n' \
+            'DJANGO_SECRET_KEY=ci-compose-validation-only' \
+            'POSTGRES_DB=tunisovereign_db' \
+            'POSTGRES_USER=postgres' \
+            'POSTGRES_PASSWORD=ci-compose-validation-only' \
+            'AGENT_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80' \
+            > .env
+          docker compose config --quiet
 
       - name: Run database-independent tests
         env:
