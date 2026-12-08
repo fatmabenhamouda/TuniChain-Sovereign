@@ -1,4 +1,7 @@
-"""Stateful intake-to-contract LangGraph workflow for the TuniSovereign agent."""
+"""Stateful intake-to-contract LangGraph workflow for the TuniSovereign agent.
+
+Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)
+"""
 
 import os
 import sys
