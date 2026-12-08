@@ -1,30 +1,39 @@
-"""Contributors: Feki Aya (3BIS2); Ben Hamouda Fatma (3BIS2); Kebayer Takwa (3BIS2); Almia Nour (3BIS1); Tasnim Hsan (3BIS1)"""
+"""Smoke tests for the standalone Strawberry GraphQL demo schema."""
 
-import json
 from demo_schema import schema
 
-QUERY_1 = """
-query {
-  sensors {
-    id
-    name
-  }
-}
-"""
 
-QUERY_2 = """
-query {
-  telemetry {
-    sensorId
-    soilHumidity
-    temperature
-    waterFlow
-  }
-}
-"""
+def test_sensor_query_returns_demo_sensors():
+    result = schema.execute_sync(
+        """
+        query {
+          sensors {
+            id
+            name
+          }
+        }
+        """
+    )
 
-for title, query in [("Requete 1: capteurs", QUERY_1), ("Requete 2: telemetrie", QUERY_2)]:
-    result = schema.execute_sync(query)
-    print(f"--- {title} ---")
-    print("Erreurs:", result.errors)
-    print(json.dumps(result.data, indent=2, ensure_ascii=False))
+    assert result.errors is None
+    assert len(result.data["sensors"]) == 3
+    assert result.data["sensors"][0]["name"] == "Capteur parcelle 1"
+
+
+def test_telemetry_query_returns_demo_readings():
+    result = schema.execute_sync(
+        """
+        query {
+          telemetry {
+            sensorId
+            soilHumidity
+            temperature
+            waterFlow
+          }
+        }
+        """
+    )
+
+    assert result.errors is None
+    assert len(result.data["telemetry"]) == 2
+    assert result.data["telemetry"][0]["soilHumidity"] == 18.5
