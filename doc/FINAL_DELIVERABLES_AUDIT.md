@@ -146,7 +146,7 @@ Passing CI does not mean every runtime integration has been demonstrated. The fo
 **Conclusion:** run #112 confirms the automated Python, PostgreSQL-backed gRPC-servicer, configuration, compilation, and Solidity unit-test suites pass. Full deployment/runtime acceptance and the listed security boundaries remain separate tasks and must not be described as completed.
 
 
-## 15. gRPC security hardening (validated by CI run #112)
+## 15. gRPC security hardening (validated by CI run #112; latest auth parser under CI)
 
 The gRPC service now has explicit application-layer checks:
 
@@ -157,6 +157,6 @@ The gRPC service now has explicit application-layer checks:
 - Docker Compose now defines a gRPC service and binds host port 50051 to `127.0.0.1`, not all host interfaces.
 - `.env.example` documents two separate secrets. Replace the placeholders with independently generated high-entropy values before running the stack.
 
-**CI validation (2026-12-08):** GitHub Actions run **#112** completed successfully on commit `4934d45`. The PostgreSQL-backed gRPC suite reports **14 tests passed**; the database-independent Python suite reports **114 passed, 4 subtests passed**; the Foundry suite also passed (**3 tests**). Docker Compose static validation, `.dockerignore` secret checks, Django configuration checks, and Python compilation passed.
+**Last completed CI validation (2026-12-08):** GitHub Actions run **#112** completed successfully on commit `4934d45`. The PostgreSQL-backed gRPC suite reported **14 tests passed**; the subsequent parser refinement and its additional test are awaiting CI validation. The database-independent Python suite reported **114 passed, 4 subtests passed**; the Foundry suite passed (**3 tests**).\n\nThe latest gRPC suite now contains **15 tests**, including case-insensitive Bearer-scheme handling; this count remains pending the next successful CI run. The database-independent Python suite reports **114 passed, 4 subtests passed**; the Foundry suite also passed (**3 tests**).\n\n**Prior CI baseline:** the database-independent Python suite reports **114 passed, 4 subtests passed**; the Foundry suite also passed (**3 tests**). Docker Compose static validation, `.dockerignore` secret checks, Django configuration checks, and Python compilation passed.
 
 **Remaining transport limitation:** the service still uses an insecure gRPC server channel inside its container. The host port is loopback-only for local development. Do not expose it remotely; production deployment still requires TLS/mTLS, credential rotation, and operational secret management. The tests exercise servicer-level authentication and HMAC checks, not a live network handshake.
