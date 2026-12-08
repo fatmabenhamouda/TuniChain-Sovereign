@@ -78,7 +78,7 @@ services:
       WEB3_RPC_URL: http://anvil-blockchain:8545
       CONTRACT_ADDRESS: ""
     ports:
-      - "50051:50051"
+      - "127.0.0.1:50051:50051"
     volumes:
       - contract-artifacts:/app/contracts/build
     depends_on:
