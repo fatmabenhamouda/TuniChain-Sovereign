@@ -87,3 +87,11 @@ This audit is based on the repository files and code inspected on the audit date
 - The extended CI run #64 completed successfully. The subsequent run #65 also completed successfully on commit `16d1cc6`.
 - Run #65 confirms successful dependency installation, the database-independent Python tests (including REST permissions, GraphQL access, ML, MCP, contract-client and n8n structural tests), Django configuration checks, and Python source compilation.
 - These CI checks do not replace Docker Compose startup, PostgreSQL/Redis connectivity, contract deployment, or end-to-end API/dashboard testing.
+
+## 9. Docker build-context secret protection
+
+- Added a root `.dockerignore` so Docker does not copy the local `.env` file, environment-specific files, Git metadata, Python caches/virtual environments, or generated contract artifacts into the image build context.
+- Kept `.env.example` available in the build context as a non-secret setup template.
+- Added a CI assertion that checks the `.dockerignore` exists and contains both the `.env` exclusion and `.env.example` exception.
+- The Dockerfile still uses a shared Python image for the API, contract deployer and Streamlit dashboard; Compose overrides the container command for each service.
+- The CI check validates the exclusion rules, but a local Docker image build and full Compose runtime test are still required to verify the actual containerized stack.
