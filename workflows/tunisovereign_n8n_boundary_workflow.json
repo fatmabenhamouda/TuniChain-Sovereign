@@ -1,87 +1,117 @@
 {
-  "name": "TuniSovereign-AI Natural Boundary Workflow (Open-Meteo Sync & Multi-Channel ZK Audit Alert)",
+  "name": "TuniSovereign Boundary Event Intake",
   "nodes": [
     {
-      "name": "Daily_06h00_OpenMeteo_Trigger",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "position": [
-        200,
-        200
-      ],
       "parameters": {
-        "rule": {
-          "interval": [
-            {
-              "field": "hours",
-              "hoursInterval": 6
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "Fetch_Tunisian_Governorate_Weather_ET0",
-      "type": "n8n-nodes-base.httpRequest",
-      "position": [
-        440,
-        200
-      ],
-      "parameters": {
-        "url": "https://api.open-meteo.com/v1/forecast?latitude=35.17&longitude=8.83&daily=et0_fao_evapotranspiration,temperature_2m_max&timezone=Africa%2FTunis",
-        "method": "GET"
-      }
-    },
-    {
-      "name": "Forward_External_Context_to_Django_REST",
-      "type": "n8n-nodes-base.httpRequest",
-      "position": [
-        680,
-        200
-      ],
-      "parameters": {
-        "url": "http://localhost:8000/api/v1/external-context/",
-        "method": "POST"
-      }
-    },
-    {
-      "name": "Django_Outbound_ZK_Settlement_Webhook",
+        "httpMethod": "POST",
+        "path": "tunisovereign-boundary-event",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "9b2f6e5a-3a8b-4f70-9b12-2a4a0a8c0001",
+      "name": "Receive_Django_Boundary_Event",
       "type": "n8n-nodes-base.webhook",
-      "position": [
-        200,
-        420
-      ],
-      "parameters": {
-        "path": "tunisovereign-zk-event",
-        "httpMethod": "POST"
-      }
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "9b2f6e5a-3a8b-4f70-9b12-2a4a0a8c0001"
     },
     {
-      "name": "Critical_Severity_or_Quota_Gate",
-      "type": "n8n-nodes-base.if",
-      "position": [
-        440,
-        420
-      ],
       "parameters": {
         "conditions": {
-          "string": [
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
             {
-              "value1": "={{$json.severity}}",
-              "value2": "CRITICAL"
+              "id": "4c7e4a5b-6d8f-4a1b-8c2d-3e4f5a6b0001",
+              "leftValue": "={{ $json.body.severity }}",
+              "rightValue": "CRITICAL",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
             }
-          ]
-        }
-      }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9b2f6e5a-3a8b-4f70-9b12-2a4a0a8c0002",
+      "name": "Is_Critical_Severity",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [480, 300]
     },
     {
-      "name": "Dispatch_Darja_Operator_Alert_and_Auditor_ZK_Receipt",
-      "type": "n8n-nodes-base.noOp",
-      "position": [
-        680,
-        420
-      ],
-      "parameters": {}
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { received: true, accepted: true, priority: 'CRITICAL', event_id: $json.body.event_id || null, message: 'Critical boundary event accepted for downstream handling.' } }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "9b2f6e5a-3a8b-4f70-9b12-2a4a0a8c0003",
+      "name": "Acknowledge_Critical_Event",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [760, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { received: true, accepted: false, priority: 'NORMAL', event_id: $json.body.event_id || null, message: 'Event received; no critical alert condition matched.' } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "9b2f6e5a-3a8b-4f70-9b12-2a4a0a8c0004",
+      "name": "Acknowledge_NonCritical_Event",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [760, 400]
     }
   ],
-  "connections": {}
+  "connections": {
+    "Receive_Django_Boundary_Event": {
+      "main": [
+        [
+          {
+            "node": "Is_Critical_Severity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is_Critical_Severity": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge_Critical_Event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Acknowledge_NonCritical_Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1f4f8b5a-2c6d-4e8f-9a1b-3c5d7e9f0001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
 }
