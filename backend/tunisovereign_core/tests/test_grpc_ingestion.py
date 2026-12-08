@@ -3,6 +3,7 @@
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import grpc
 from django.test import TestCase
@@ -70,6 +71,40 @@ class GrpcTelemetryIngestionTests(TestCase):
         self.assertEqual(reading.metric_type, TelemetryReading.MetricType.SOIL_MOISTURE)
         self.assertEqual(reading.value, 45.0)
         self.assertEqual(reading.ingestion_protocol, "gRPC")
+
+
+    @patch("server.run_sovereign_agent_loop", return_value={})
+    def test_low_moisture_packet_triggers_agent_loop(self, run_agent):
+        ack = self.servicer.StreamTelemetry(
+            iter([self.make_packet(value=30.1)]),
+            _Context(),
+        )
+
+        self.assertEqual(ack.accepted_count, 1)
+        self.assertTrue(ack.anomaly_triggered)
+        self.assertEqual(
+            ack.agent_thread_id,
+            f"grpc-auto-{self.node.node_code}-1",
+        )
+        run_agent.assert_called_once()
+
+    @patch(
+        "server.run_sovereign_agent_loop",
+        return_value={"zk_receipt": {"tx_hash": "0x" + "a" * 64}},
+    )
+    def test_urgent_audit_returns_agent_receipt(self, run_agent):
+        response = self.servicer.TriggerUrgentAudit(
+            pb2.AuditRequest(
+                node_code=self.node.node_code,
+                reason="Suspicion de fuite",
+            ),
+            _Context(),
+        )
+
+        self.assertEqual(response.status, "VERIFIED_AND_ANCHORED")
+        self.assertEqual(response.tx_hash, "0x" + "a" * 64)
+        run_agent.assert_called_once()
+
 
     def test_unknown_node_is_rejected(self):
         with self.assertRaises(_Abort) as raised:
